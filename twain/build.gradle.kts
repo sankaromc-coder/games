@@ -7,7 +7,7 @@ plugins {
 
 // Twain: ten two-player games, on one phone or two. A standalone app, connected to no suite app (no door, no
 // :shared). It holds INTERNET only so two phones on the same Wi-Fi can find each other and play (Duo); nothing goes
-// to the internet. Signed with the same key as the other apps (CI writes keystore.properties).
+// to the internet. Signed with the games' own key, never the LAIKA apps' key (CI writes keystore.properties).
 val ksFile = rootProject.file("keystore.properties")
 val ks = Properties().apply { if (ksFile.exists()) ksFile.inputStream().use { load(it) } }
 
