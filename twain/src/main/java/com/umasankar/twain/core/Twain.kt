@@ -299,10 +299,10 @@ class Twain(private val pf: Platform, private val mixer: Mixer) {
     fun draw(g: Gfx) {
         when (screen) {
             Screen.GAME -> drawGame(g)
-            Screen.HOME -> drawHome(g)
-            Screen.LINK -> drawLink(g)
+            Screen.HOME -> Look.menu { drawHome(g) }
+            Screen.LINK -> Look.menu { drawLink(g) }
         }
-        if (toastT > 0f) {
+        if (toastT > 0f) Look.menu {
             g.save(); g.scale(u)
             val a = minOf(1f, toastT * 3f)
             val w = g.textWidth(toast, 32f, Face.BOLD) + 90f

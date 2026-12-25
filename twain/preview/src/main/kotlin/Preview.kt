@@ -76,12 +76,12 @@ fun main(args: Array<String>) {
     }
 
     if (what == "looks") {
-        for ((tag, th) in listOf("pop" to Themes.POP, "riso" to Themes.RISO)) {
+        for ((tag, th) in listOf("court" to Themes.COURT)) {
             Look.theme = th
             val (a, _) = LoopDuo.pair("Pixel", "Galaxy")
             val tw = Twain(FakePlatform(a, "Pixel"), Mixer()); tw.resize(SW, SH)
             shot(out, "look_${tag}_0_menu") { tw.draw(it) }
-            for ((i, id) in listOf(0, 4, 7, 8).withIndex()) {
+            for ((i, id) in listOf(0, 4, 6, 7, 8).withIndex()) {
                 val k = Games.all[id]
                 val game = k.make(); game.start()
                 val bots = Bots(game, 5 + k.id); val pads = arrayOf(Pad(), Pad())

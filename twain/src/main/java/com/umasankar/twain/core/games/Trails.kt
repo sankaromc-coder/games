@@ -120,6 +120,7 @@ class Trails : Game() {
     }
 
     override fun drawPieces(g: Gfx) {
+        if (Look.theme.teamLines) { teamLines(g); return }
         // player 0 draws a solid line, player 1 a hollow one, both in the colour that reads on the ground beneath
         Look.inverse(g) { c, bg ->
             for (p in 0..1) {
@@ -150,6 +151,24 @@ class Trails : Game() {
         if (phase == Phase.PLAY && rt < 0.7f) for (p in 0..1) {
             val r = ha[p] * PI.toFloat() / 180f
             g.color = Look.SEAL; g.stroke = 4f
+            Draw2.dashed(g, hx[p] + cos(r) * 30, hy[p] + sin(r) * 30, hx[p] + cos(r) * 110, hy[p] + sin(r) * 110, 12f, 10f)
+        }
+    }
+
+    /** Each line in its player's colour with a dark edge, and the heads as small round characters. */
+    private fun teamLines(g: Gfx) {
+        for (p in 0..1) {
+            val n = ln[p]; if (n < 1) continue
+            val m = if (n < trX[p].size) { trX[p][n] = hx[p]; trY[p][n] = hy[p]; n + 1 } else n
+            g.color = Look.INK; g.stroke = 16f; g.poly(trX[p], trY[p], m, fill = false, closed = false)
+            g.color = Look.piece(p); g.stroke = 9f; g.poly(trX[p], trY[p], m, fill = false, closed = false)
+        }
+        for (p in 0..1) if (!dead[p]) {
+            Look.stone(g, hx[p], hy[p], 17f, p)
+        }
+        if (phase == Phase.PLAY && rt < 0.7f) for (p in 0..1) {
+            val r = ha[p] * PI.toFloat() / 180f
+            g.color = Look.SEAL; g.stroke = 5f
             Draw2.dashed(g, hx[p] + cos(r) * 30, hy[p] + sin(r) * 30, hx[p] + cos(r) * 110, hy[p] + sin(r) * 110, 12f, 10f)
         }
     }

@@ -28,6 +28,10 @@ class Theme(
     val tiles: IntArray, val onTiles: IntArray,
     /** Display, text and bold font files in assets/fonts. */
     val fonts: Array<String>,
+    /** Lines a player draws (light trails) in that player's own colour, instead of the colour of the ground. */
+    val teamLines: Boolean = false,
+    /** Faces on the round characters (the sumo stones). */
+    val faces: Boolean = false,
 )
 
 object Themes {
@@ -58,6 +62,23 @@ object Themes {
         fonts = arrayOf("bricolage_display.ttf", "bricolage_text.ttf", "bricolage_bold.ttf"),
     )
 
+    /**
+     * Court: a clean, flat playing field in one fresh green with white lines; tomato and blue players as
+     * flat pieces with a navy outline and a solid shadow; a sunny ball. The menu stays Pop.
+     */
+    val COURT = Theme(
+        "Court", ground = intArrayOf(c(0xFF4DBE7A), c(0xFF4DBE7A)), ink = intArrayOf(c(0xFFFFFFFF), c(0xFFFFFFFF)),
+        piece = intArrayOf(c(0xFFFF5C4D), c(0xFF3D8BFF)), pieceDeep = intArrayOf(c(0xFFD9402F), c(0xFF2A6AD9)), pieceLight = intArrayOf(c(0xFFFFA59A), c(0xFF9CC4FF)),
+        token = c(0xFFFFCB2F), tokenLight = c(0xFFFFE27D), tokenDeep = c(0xFFE5A400), onToken = c(0xFF1E2544),
+        dark = c(0xFF1E2544), light = c(0xFFFFFFFF), light2 = c(0xFFE9F7EE), dim = c(0xFF9FD8B4),
+        sticker = true, grain = false,
+        band = c(0xFF3D5BF5), onBand = c(0xFFFFF3E0),
+        tiles = intArrayOf(c(0xFFFF7452), c(0xFF3D5BF5), c(0xFFFFCF2E), c(0xFF22183F)),
+        onTiles = intArrayOf(c(0xFFFFF3E0), c(0xFFFFF3E0), c(0xFF22183F), c(0xFFFFF3E0)),
+        fonts = arrayOf("bricolage_display.ttf", "bricolage_text.ttf", "bricolage_bold.ttf"),
+        teamLines = true, faces = true,
+    )
+
     /** Riso: two inks on cream paper, fluorescent pink against blue, a yellow ball, printed speckle. */
     val RISO = Theme(
         "Riso", ground = intArrayOf(c(0xFFFBDDE9), c(0xFFD9E8F7)), ink = intArrayOf(c(0xFFD81B7A), c(0xFF0A5CA8)),
@@ -74,7 +95,12 @@ object Themes {
 
 object Look {
     /** The look in use. Set once, before anything is drawn. */
-    var theme: Theme = Themes.POP
+    var theme: Theme = Themes.COURT
+    /** The look of the menus around the games. */
+    var menuTheme: Theme = Themes.POP
+
+    /** Runs [block] with the menu's look in place. */
+    inline fun <T> menu(block: () -> T): T { val keep = theme; theme = menuTheme; try { return block() } finally { theme = keep } }
 
     // older names, kept so drawing code reads plainly: the darkest and lightest neutrals and the shared token
     val PAPER get() = theme.light
@@ -143,8 +169,13 @@ object Look {
     fun field(g: Gfx) {
         g.color = bg(0)
         g.rect(-FAR, -FAR, Game.W + FAR, Game.H + FAR)
-        g.color = bg(1)
-        g.poly(inkXs, inkYs, polyN, fill = true)
+        if (bg(1) != bg(0)) { g.color = bg(1); g.poly(inkXs, inkYs, polyN, fill = true) }
+        else {
+            // one court: wide mown bands, the faintest change of shade
+            g.color = alpha(0xFF000000.toInt(), 0.035f)
+            var y = -FAR; var k = 0
+            while (y < Game.H + FAR) { if (k % 2 == 0) g.rect(-FAR, y, Game.W + FAR, y + 250f); y += 250f; k++ }
+        }
         if (theme.grain) speckle(g)
     }
 
@@ -205,6 +236,24 @@ object Look {
                 g.color = rim; g.stroke = maxOf(0.5f, r * 0.05f); g.ring(x, y, r - g.stroke / 2)
             }
         }
+    }
+
+    /** A small face on a round character, looking along (dx, dy); [mood] 0 calm, 1 pushing, 2 dizzy. */
+    fun face(g: Gfx, x: Float, y: Float, r: Float, dx: Float, dy: Float, mood: Int) {
+        if (!theme.faces) return
+        val ex = x + dx * r * 0.22f; val ey = y + dy * r * 0.22f
+        val d = theme.dark
+        g.color = d
+        if (mood == 2) {
+            g.stroke = r * 0.07f
+            for (s in listOf(-1f, 1f)) { val cx = ex + s * r * 0.26f; val cy = ey - r * 0.1f; g.line(cx - r * 0.08f, cy - r * 0.08f, cx + r * 0.08f, cy + r * 0.08f); g.line(cx - r * 0.08f, cy + r * 0.08f, cx + r * 0.08f, cy - r * 0.08f) }
+        } else {
+            g.circle(ex - r * 0.26f, ey - r * 0.1f, r * 0.09f); g.circle(ex + r * 0.26f, ey - r * 0.1f, r * 0.09f)
+            if (mood == 1) { g.stroke = r * 0.07f; g.line(ex - r * 0.4f, ey - r * 0.3f, ex - r * 0.14f, ey - r * 0.22f); g.line(ex + r * 0.4f, ey - r * 0.3f, ex + r * 0.14f, ey - r * 0.22f) }
+        }
+        g.stroke = r * 0.07f
+        if (mood == 1) g.line(ex - r * 0.12f, ey + r * 0.22f, ex + r * 0.12f, ey + r * 0.22f)
+        else g.arc(ex, ey + r * 0.08f, r * 0.16f, 20f, 140f)
     }
 
     /** The colour of a cast shadow: soft black, or a solid plum for stickers. */

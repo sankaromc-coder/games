@@ -95,7 +95,12 @@ class Sumo : Game() {
     override fun drawPieces(g: Gfx) {
         for (p in 0..1) {
             val sink = if (phase == Phase.POINT && (outP == p || outP == 2)) (phaseT * 1.4f).coerceAtMost(0.5f) else 0f
-            Look.stone(g, x[p], y[p], SR * (1f - sink * 0.3f), p)
+            val rr = SR * (1f - sink * 0.3f)
+            Look.stone(g, x[p], y[p], rr, p)
+            val o = 1 - p
+            var dx = x[o] - x[p]; var dy = y[o] - y[p]; val d = sqrt(dx * dx + dy * dy).coerceAtLeast(1f); dx /= d; dy /= d
+            val out = phase == Phase.POINT && (outP == p || outP == 2)
+            Look.face(g, x[p], y[p], rr, dx, dy, if (out) 2 else if (jo[p]) 1 else 0)
         }
         // each player's steering mark, where their finger is
         for (p in 0..1) if (jo[p] && phase == Phase.PLAY) {
