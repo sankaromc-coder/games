@@ -49,7 +49,9 @@ fun drawGame(g: Gfx, game: Game, turned: Boolean = false) {
     val s = minOf(SW / Game.W, SH / Game.H)
     g.save(); g.translate((SW - Game.W * s) / 2, (SH - Game.H * s) / 2); g.scale(s)
     if (turned) { g.translate(Game.W / 2, Game.H / 2); g.rotate(180f); g.translate(-Game.W / 2, -Game.H / 2) }
+    Look.useCourt(game.kind.id)
     game.draw(g)
+    Look.court = null
     g.restore()
 }
 
@@ -81,13 +83,14 @@ fun main(args: Array<String>) {
             val (a, _) = LoopDuo.pair("Pixel", "Galaxy")
             val tw = Twain(FakePlatform(a, "Pixel"), Mixer()); tw.resize(SW, SH)
             shot(out, "look_${tag}_0_menu") { tw.draw(it) }
-            for ((i, id) in listOf(0, 4, 6, 7, 8).withIndex()) {
+            val moments = mapOf(0 to 6f, 1 to 5f, 2 to 9f, 3 to 3.2f, 4 to 2.2f, 5 to 4.5f, 6 to 5.5f, 7 to 4f, 8 to 7f, 9 to 2.6f)
+            for ((i, id) in (0..9).withIndex()) {
                 val k = Games.all[id]
                 val game = k.make(); game.start()
                 val bots = Bots(game, 5 + k.id); val pads = arrayOf(Pad(), Pad())
                 run(game, 6f, bots, pads) { it.phase == Game.Phase.PLAY && it.phaseT > 0.05f }
-                run(game, if (id == 8) 7f else 4f, bots, pads)
-                shot(out, "look_${tag}_${i + 1}_${k.name.lowercase()}") { drawGame(it, game) }
+                run(game, moments[id] ?: 4f, bots, pads) { id == 2 && it is com.umasankar.twain.core.games.Quick && it.signaled && it.rt - it.fireAt > 0.2f }
+                shot(out, "look_${tag}_%02d_".format(i + 1) + "${k.name.lowercase()}") { drawGame(it, game) }
             }
         }
         return

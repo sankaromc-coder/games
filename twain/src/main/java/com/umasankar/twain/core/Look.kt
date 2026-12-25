@@ -34,6 +34,12 @@ class Theme(
     val faces: Boolean = false,
 )
 
+/**
+ * One game's playing area: the court's own colours, the colour around it on the screen, and the colour of its
+ * lines and words. A court is drawn as a board with a dark edge, so it always stands apart from the screen.
+ */
+class Court(val court: Int, val surround: Int, val ink: Int, val token: Int? = null)
+
 object Themes {
     private fun c(v: Long) = v.toInt()
 
@@ -79,6 +85,20 @@ object Themes {
         teamLines = true, faces = true,
     )
 
+    /** Each game's own court, picked for that game, in menu order. */
+    val COURTS: Array<Court> = arrayOf(
+        Court(c(0xFFEAF5FF), c(0xFF1F3B70), c(0xFF3A6CB0)),                    // Glide: an ice table
+        Court(c(0xFF2C9C8E), c(0xFFFFB04A), c(0xFFFFFFFF)),                    // Rally: a teal table
+        Court(c(0xFFF6D48C), c(0xFF5B3A8C), c(0xFF7A4A1E), token = c(0xFFE8432E)), // Draw: sand at dusk
+        Court(c(0xFF79C966), c(0xFF8CD3FF), c(0xFFFFFFFF)),                    // Tug: a meadow under sky
+        Court(c(0xFFEDC48A), c(0xFF3B2A5C), c(0xFF6B3B17)),                    // Sumo: a clay ring
+        Court(c(0xFFCFCB8E), c(0xFF34402A), c(0xFF555227)),                    // Tanks: dry ground
+        Court(c(0xFFEAF7F1), c(0xFF1F7A7A), c(0xFF2E7D6B)),                    // Trails: a pale grid
+        Court(c(0xFF4DBE7A), c(0xFF1E5E3B), c(0xFFFFFFFF)),                    // Flick: a pitch
+        Court(c(0xFFB3A3F5), c(0xFF2B2560), c(0xFFFFFFFF)),                    // Laps: a lavender infield
+        Court(c(0xFF7B61FF), c(0xFFFFD84D), c(0xFFFFFFFF)),                    // Sharp: a violet board
+    )
+
     /** Riso: two inks on cream paper, fluorescent pink against blue, a yellow ball, printed speckle. */
     val RISO = Theme(
         "Riso", ground = intArrayOf(c(0xFFFBDDE9), c(0xFFD9E8F7)), ink = intArrayOf(c(0xFFD81B7A), c(0xFF0A5CA8)),
@@ -100,13 +120,13 @@ object Look {
     var menuTheme: Theme = Themes.POP
 
     /** Runs [block] with the menu's look in place. */
-    inline fun <T> menu(block: () -> T): T { val keep = theme; theme = menuTheme; try { return block() } finally { theme = keep } }
+    inline fun <T> menu(block: () -> T): T { val keep = theme; val kc = court; theme = menuTheme; court = null; try { return block() } finally { theme = keep; court = kc } }
 
     // older names, kept so drawing code reads plainly: the darkest and lightest neutrals and the shared token
     val PAPER get() = theme.light
     val PAPER_DEEP get() = theme.light2
     val INK get() = theme.dark
-    val SEAL get() = theme.token
+    val SEAL get() = token
     val SEAL_LIGHT get() = theme.tokenLight
     val SEAL_DEEP get() = theme.tokenDeep
     val STONE get() = theme.dim
@@ -115,14 +135,30 @@ object Look {
     /** The accent in menu emblems; set per tile so it never vanishes into the tile. */
     var iconAccent: Int = 0
 
+    /** The court of the game being drawn, when the theme gives each game its own. */
+    var court: Court? = null
+    fun useCourt(id: Int) { court = if (theme.teamLines) Themes.COURTS.getOrNull(id) else null }
+
     /** The ground colour on player [p]'s side, and the colour that reads on it. */
-    fun bg(p: Int) = theme.ground[p]
-    fun fg(p: Int) = theme.ink[p]
+    fun bg(p: Int) = court?.court ?: theme.ground[p]
+    fun fg(p: Int) = court?.ink ?: theme.ink[p]
+    /** The shared token's colour in this game. */
+    val token: Int get() = court?.token ?: theme.token
+
+    /** The board's edge, a little inside the table so the screen shows round it. */
+    const val BOARD = 12f
+    fun inBoard(g: Gfx) { if (court != null) g.clipRect(BOARD, BOARD, Game.W - BOARD, Game.H - BOARD) }
     fun piece(p: Int) = theme.piece[p]
     fun pieceDeep(p: Int) = theme.pieceDeep[p]
     fun pieceLight(p: Int) = theme.pieceLight[p]
     /** The edge drawn round a player's piece so it reads on either half. */
     fun pieceRim(p: Int) = if (theme.sticker) theme.dark else if (theme.grain) alpha(theme.dark, 0.25f) else if (p == 0) alpha(theme.light, 0.42f) else alpha(theme.dark, 0.30f)
+
+    /** [c] made lighter (k > 0) or darker (k < 0). */
+    fun shade(c: Int, k: Float): Int {
+        fun ch(v: Int) = (if (k >= 0) v + (255 - v) * k else v * (1 + k)).toInt().coerceIn(0, 255)
+        return (c and 0xFF000000.toInt()) or (ch((c shr 16) and 0xFF) shl 16) or (ch((c shr 8) and 0xFF) shl 8) or ch(c and 0xFF)
+    }
 
     fun alpha(c: Int, a: Float): Int {
         val aa = (((c ushr 24) and 0xFF) * a.coerceIn(0f, 1f)).toInt()
@@ -167,6 +203,8 @@ object Look {
 
     /** Paints the table ground: player 0's half below the seam, player 1's above it, past the table's edges. */
     fun field(g: Gfx) {
+        val ct = court
+        if (ct != null) { board(g, ct); return }
         g.color = bg(0)
         g.rect(-FAR, -FAR, Game.W + FAR, Game.H + FAR)
         if (bg(1) != bg(0)) { g.color = bg(1); g.poly(inkXs, inkYs, polyN, fill = true) }
@@ -177,6 +215,40 @@ object Look {
             while (y < Game.H + FAR) { if (k % 2 == 0) g.rect(-FAR, y, Game.W + FAR, y + 250f); y += 250f; k++ }
         }
         if (theme.grain) speckle(g)
+    }
+
+    /** A game's own court: the screen round it, then the board with a soft tint for each player's half. */
+    private fun board(g: Gfx, ct: Court) {
+        val b = BOARD
+        g.color = ct.court; g.round(b, b, Game.W - b, Game.H - b, 46f)
+        g.save(); g.clipRect(b, b, Game.W - b, Game.H - b)
+        for (p in 0..1) {
+            g.save(); g.clipPoly(if (p == 0) paperXs else inkXs, if (p == 0) paperYs else inkYs, polyN)
+            g.color = alpha(theme.piece[p], 0.07f); g.rect(-FAR, -FAR, Game.W + FAR, Game.H + FAR)
+            g.restore()
+        }
+        // the soft S between the two halves, as a dashed line
+        g.color = alpha(ct.ink, 0.35f); g.stroke = 5f
+        var px = b; var py = seamY(b); var k = 0
+        val n = 60
+        for (s in 1..n) { val x = b + (Game.W - 2 * b) * s / n; val y = seamY(x); if (k % 2 == 0) g.line(px, py, x, y); px = x; py = y; k++ }
+        g.restore()
+    }
+
+    /** The screen round a game's board, with the board's shadow on it. Nothing when the game has no court. */
+    fun surround(g: Gfx) {
+        val ct = court ?: return
+        val b = BOARD
+        g.color = ct.surround; g.rect(-FAR, -FAR, Game.W + FAR, Game.H + FAR)
+        val l = if (lightFlip) -1f else 1f
+        g.color = alpha(theme.dark, 0.35f); g.round(b + 8 * l, b + 14 * l, Game.W - b + 8 * l, Game.H - b + 14 * l, 46f)
+        g.color = ct.court; g.round(b, b, Game.W - b, Game.H - b, 46f)
+    }
+
+    /** The board's bold edge, drawn last so nothing in play crosses it. */
+    fun boardEdge(g: Gfx) {
+        if (court == null) return
+        g.color = theme.dark; g.stroke = 9f; g.roundOutline(BOARD, BOARD, Game.W - BOARD, Game.H - BOARD, 46f)
     }
 
     /** A printed speckle: tiny dots of each half's ink, laid out the same way every time. */
@@ -203,7 +275,7 @@ object Look {
 
     /** The token both players chase: a puck, a ball, a knot. */
     fun seal(g: Gfx, x: Float, y: Float, r: Float, shadow: Boolean = true) =
-        disc(g, x, y, r, theme.token, theme.tokenLight, theme.tokenDeep, if (theme.sticker) theme.dark else alpha(0xFF000000.toInt(), 0.28f), shadow, 1f, -1)
+        disc(g, x, y, r, token, court?.token?.let { shade(it, 0.25f) } ?: theme.tokenLight, court?.token?.let { shade(it, -0.3f) } ?: theme.tokenDeep, if (theme.sticker) theme.dark else alpha(0xFF000000.toInt(), 0.28f), shadow, 1f, -1)
 
     private fun disc(g: Gfx, x: Float, y: Float, r: Float, body: Int, hi: Int, deep: Int, rim: Int, shadow: Boolean, lift: Float, p: Int) {
         val l = if (lightFlip) -1f else 1f

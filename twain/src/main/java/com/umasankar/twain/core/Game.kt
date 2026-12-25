@@ -196,8 +196,20 @@ abstract class Game {
 
     // ------------------------------------------------------------------ drawing
     fun draw(g: Gfx) {
-        drawField(g)
-        drawOver(g)
+        drawTable(g)
+        drawTop(g)
+    }
+
+    /** The still part: the screen round the board, then the board itself, kept inside its edge. */
+    fun drawTable(g: Gfx) {
+        Look.surround(g)
+        g.save(); Look.inBoard(g); drawField(g); g.restore()
+    }
+
+    /** The moving part, kept inside the board, then the board's edge over it. */
+    fun drawTop(g: Gfx) {
+        g.save(); Look.inBoard(g); drawOver(g); g.restore()
+        Look.boardEdge(g)
     }
 
     /** Everything above the table: pieces, marks, scores and the words for each player. */

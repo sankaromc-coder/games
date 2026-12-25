@@ -316,10 +316,11 @@ class Twain(private val pf: Platform, private val mixer: Mixer) {
 
     private fun drawGame(g: Gfx) {
         val gm = game ?: return
-        g.layer("${gm.kind.id} $role ${sw.toInt()}x${sh.toInt()}") { g.save(); tableFrame(g); gm.drawField(g); g.restore() }
+        Look.useCourt(gm.kind.id)
+        g.layer("${gm.kind.id} $role ${sw.toInt()}x${sh.toInt()}") { g.save(); tableFrame(g); gm.drawTable(g); g.restore() }
         g.save()
         tableFrame(g)
-        gm.drawOver(g)
+        gm.drawTop(g)
         g.restore()
     }
 
