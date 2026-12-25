@@ -158,7 +158,7 @@ class Flick : Game() {
         for (i in 0 until N) {
             if (i == BALL) {
                 Look.seal(g, x[i], y[i], BR)
-                g.color = Look.alpha(Look.PAPER, 0.55f); g.stroke = 3f
+                g.color = Look.alpha(Look.ON_SEAL, 0.55f); g.stroke = 3f
                 g.arc(x[i], y[i], BR * 0.62f, 200f, 140f); g.arc(x[i], y[i], BR * 0.62f, 20f, 140f)
             } else {
                 val p = owner(i)

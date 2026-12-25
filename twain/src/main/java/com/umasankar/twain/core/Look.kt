@@ -4,24 +4,99 @@ import kotlin.math.PI
 import kotlin.math.sin
 
 /**
- * Twain's look: ink and paper meeting along a soft S, the way the two halves of a taijitu meet, with one seal red
- * for the things both players chase. Player 0 sits on the paper side and plays black stones; player 1 sits on the
- * ink side and plays white ones. Lines on the table are drawn "inverse": ink where the ground is paper and paper
- * where it is ink, so one line reads on both sides.
+ * Everything about how Twain looks, in one place. Each player owns one half of the table and one colour; the thing
+ * both players chase (puck, ball, knot) has a colour of its own. Lines on the table are drawn in the colour that
+ * reads on whichever half they cross. A [Theme] fills in the colours, the pieces' finish and the fonts.
  */
+class Theme(
+    val name: String,
+    /** Each half's ground, and the colour that reads on it. */
+    val ground: IntArray,
+    val ink: IntArray,
+    /** Each player's pieces: body, its darker edge, and a lighter top. */
+    val piece: IntArray,
+    val pieceDeep: IntArray,
+    val pieceLight: IntArray,
+    val token: Int, val tokenLight: Int, val tokenDeep: Int, val onToken: Int,
+    val dark: Int, val light: Int, val light2: Int, val dim: Int,
+    /** Pieces as stickers: a hard outline in [dark] and a solid offset shadow; otherwise soft glossy stones. */
+    val sticker: Boolean,
+    /** Printed look: a fine speckle over the table and slightly off-register shadows. */
+    val grain: Boolean,
+    /** Menu colours: the band at the top, its words, and the tiles' grounds and words in turn. */
+    val band: Int, val onBand: Int,
+    val tiles: IntArray, val onTiles: IntArray,
+    /** Display, text and bold font files in assets/fonts. */
+    val fonts: Array<String>,
+)
+
+object Themes {
+    private fun c(v: Long) = v.toInt()
+
+    /** The first look: ink and paper, one seal red. */
+    val CLASSIC = Theme(
+        "Ink", ground = intArrayOf(c(0xFFF1ECE2), c(0xFF121214)), ink = intArrayOf(c(0xFF121214), c(0xFFF1ECE2)),
+        piece = intArrayOf(c(0xFF1A1A1D), c(0xFFE9E3D7)), pieceDeep = intArrayOf(c(0xFF0D0D0F), c(0xFFCBC4B6)), pieceLight = intArrayOf(c(0xFF5B5B61), c(0xFFFFFFFF)),
+        token = c(0xFFC4422C), tokenLight = c(0xFFE2694F), tokenDeep = c(0xFF9A2F1C), onToken = c(0xFFF1ECE2),
+        dark = c(0xFF121214), light = c(0xFFF1ECE2), light2 = c(0xFFE3DCCF), dim = c(0xFF8C877E),
+        sticker = false, grain = false,
+        band = c(0xFF121214), onBand = c(0xFFF1ECE2),
+        tiles = intArrayOf(c(0xFF121214), c(0xFFE3DCCF)), onTiles = intArrayOf(c(0xFFF1ECE2), c(0xFF121214)),
+        fonts = arrayOf("newsreader_display.ttf", "atkinson_medium.ttf", "atkinson_bold.ttf"),
+    )
+
+    /** Pop: a coral half and a cobalt half, sticker pieces with a plum outline, a sunflower ball. */
+    val POP = Theme(
+        "Pop", ground = intArrayOf(c(0xFFFF7452), c(0xFF3D5BF5)), ink = intArrayOf(c(0xFFFFF3E0), c(0xFFFFF3E0)),
+        piece = intArrayOf(c(0xFFFF4F2E), c(0xFF2440D8)), pieceDeep = intArrayOf(c(0xFFD9381C), c(0xFF1A2FB0)), pieceLight = intArrayOf(c(0xFFFFA48C), c(0xFF8EA2FF)),
+        token = c(0xFFFFCF2E), tokenLight = c(0xFFFFE57A), tokenDeep = c(0xFFE8A800), onToken = c(0xFF22183F),
+        dark = c(0xFF22183F), light = c(0xFFFFF3E0), light2 = c(0xFFFFE7C2), dim = c(0xFFB9B2D9),
+        sticker = true, grain = false,
+        band = c(0xFF3D5BF5), onBand = c(0xFFFFF3E0),
+        tiles = intArrayOf(c(0xFFFF7452), c(0xFF3D5BF5), c(0xFFFFCF2E), c(0xFF22183F)),
+        onTiles = intArrayOf(c(0xFFFFF3E0), c(0xFFFFF3E0), c(0xFF22183F), c(0xFFFFF3E0)),
+        fonts = arrayOf("bricolage_display.ttf", "bricolage_text.ttf", "bricolage_bold.ttf"),
+    )
+
+    /** Riso: two inks on cream paper, fluorescent pink against blue, a yellow ball, printed speckle. */
+    val RISO = Theme(
+        "Riso", ground = intArrayOf(c(0xFFFBDDE9), c(0xFFD9E8F7)), ink = intArrayOf(c(0xFFD81B7A), c(0xFF0A5CA8)),
+        piece = intArrayOf(c(0xFFFF48A8), c(0xFF0078C8)), pieceDeep = intArrayOf(c(0xFFD81B7A), c(0xFF0A5CA8)), pieceLight = intArrayOf(c(0xFFFF8DC8), c(0xFF4FA3E0)),
+        token = c(0xFFFFDD00), tokenLight = c(0xFFFFEB5C), tokenDeep = c(0xFFE0B800), onToken = c(0xFF23215E),
+        dark = c(0xFF23215E), light = c(0xFFF6EFE4), light2 = c(0xFFEFE4D2), dim = c(0xFFB7AFC9),
+        sticker = false, grain = true,
+        band = c(0xFFFF48A8), onBand = c(0xFFF6EFE4),
+        tiles = intArrayOf(c(0xFFFFD4E8), c(0xFFD3E6F8), c(0xFFFFF1A6), c(0xFF23215E)),
+        onTiles = intArrayOf(c(0xFFD81B7A), c(0xFF0A5CA8), c(0xFF23215E), c(0xFFF6EFE4)),
+        fonts = arrayOf("bricolage_display.ttf", "bricolage_text.ttf", "bricolage_bold.ttf"),
+    )
+}
+
 object Look {
-    const val PAPER = 0xFFF1ECE2.toInt()
-    const val PAPER_DEEP = 0xFFE3DCCF.toInt()
-    const val INK = 0xFF121214.toInt()
-    const val INK_LIFT = 0xFF222226.toInt()
-    const val SEAL = 0xFFC4422C.toInt()
-    const val SEAL_LIGHT = 0xFFE2694F.toInt()
-    const val SEAL_DEEP = 0xFF9A2F1C.toInt()
-    const val STONE = 0xFF8C877E.toInt()
+    /** The look in use. Set once, before anything is drawn. */
+    var theme: Theme = Themes.POP
+
+    // older names, kept so drawing code reads plainly: the darkest and lightest neutrals and the shared token
+    val PAPER get() = theme.light
+    val PAPER_DEEP get() = theme.light2
+    val INK get() = theme.dark
+    val SEAL get() = theme.token
+    val SEAL_LIGHT get() = theme.tokenLight
+    val SEAL_DEEP get() = theme.tokenDeep
+    val STONE get() = theme.dim
+    val ON_SEAL get() = theme.onToken
+
+    /** The accent in menu emblems; set per tile so it never vanishes into the tile. */
+    var iconAccent: Int = 0
 
     /** The ground colour on player [p]'s side, and the colour that reads on it. */
-    fun bg(p: Int) = if (p == 0) PAPER else INK
-    fun fg(p: Int) = if (p == 0) INK else PAPER
+    fun bg(p: Int) = theme.ground[p]
+    fun fg(p: Int) = theme.ink[p]
+    fun piece(p: Int) = theme.piece[p]
+    fun pieceDeep(p: Int) = theme.pieceDeep[p]
+    fun pieceLight(p: Int) = theme.pieceLight[p]
+    /** The edge drawn round a player's piece so it reads on either half. */
+    fun pieceRim(p: Int) = if (theme.sticker) theme.dark else if (theme.grain) alpha(theme.dark, 0.25f) else if (p == 0) alpha(theme.light, 0.42f) else alpha(theme.dark, 0.30f)
 
     fun alpha(c: Int, a: Float): Int {
         val aa = (((c ushr 24) and 0xFF) * a.coerceIn(0f, 1f)).toInt()
@@ -64,53 +139,88 @@ object Look {
     }
     val polyN = SEG + 5
 
-    /** Paints the table ground: paper below the seam, ink above it, filling well past the table's edges. */
+    /** Paints the table ground: player 0's half below the seam, player 1's above it, past the table's edges. */
     fun field(g: Gfx) {
-        g.color = PAPER
+        g.color = bg(0)
         g.rect(-FAR, -FAR, Game.W + FAR, Game.H + FAR)
-        g.color = INK
+        g.color = bg(1)
         g.poly(inkXs, inkYs, polyN, fill = true)
+        if (theme.grain) speckle(g)
     }
 
-    /** Draws [block] twice: in ink over the paper side and in paper over the ink side. */
+    /** A printed speckle: tiny dots of each half's ink, laid out the same way every time. */
+    private fun speckle(g: Gfx) {
+        val r = kotlin.random.Random(41)
+        for (p in 0..1) {
+            g.save(); g.clipPoly(if (p == 0) paperXs else inkXs, if (p == 0) paperYs else inkYs, polyN)
+            g.color = alpha(fg(p), 0.07f)
+            repeat(2600) { g.circle(r.nextFloat() * (Game.W + 200) - 100, r.nextFloat() * (Game.H + 400) - 200, 1.2f + r.nextFloat() * 1.8f) }
+            g.restore()
+        }
+    }
+
+    /** Draws [block] twice: in each half's own reading colour, clipped to that half. */
     inline fun inverse(g: Gfx, block: (fg: Int, bg: Int) -> Unit) {
-        g.save(); g.clipPoly(paperXs, paperYs, polyN); block(INK, PAPER); g.restore()
-        g.save(); g.clipPoly(inkXs, inkYs, polyN); block(PAPER, INK); g.restore()
+        g.save(); g.clipPoly(paperXs, paperYs, polyN); block(fg(0), bg(0)); g.restore()
+        g.save(); g.clipPoly(inkXs, inkYs, polyN); block(fg(1), bg(1)); g.restore()
     }
 
     // ------------------------------------------------------------------ pieces
-    /** A glossy stone, black for player 0 and white for player 1, with a rim that reads on either ground. */
-    fun stone(g: Gfx, x: Float, y: Float, r: Float, p: Int, shadow: Boolean = true, lift: Float = 1f) {
+    /** A player's round piece: a glossy stone, a sticker or a printed disc, as the theme says. */
+    fun stone(g: Gfx, x: Float, y: Float, r: Float, p: Int, shadow: Boolean = true, lift: Float = 1f) =
+        disc(g, x, y, r, piece(p), pieceLight(p), pieceDeep(p), pieceRim(p), shadow, lift, p)
+
+    /** The token both players chase: a puck, a ball, a knot. */
+    fun seal(g: Gfx, x: Float, y: Float, r: Float, shadow: Boolean = true) =
+        disc(g, x, y, r, theme.token, theme.tokenLight, theme.tokenDeep, if (theme.sticker) theme.dark else alpha(0xFF000000.toInt(), 0.28f), shadow, 1f, -1)
+
+    private fun disc(g: Gfx, x: Float, y: Float, r: Float, body: Int, hi: Int, deep: Int, rim: Int, shadow: Boolean, lift: Float, p: Int) {
         val l = if (lightFlip) -1f else 1f
-        if (shadow) {
-            g.color = alpha(0xFF000000.toInt(), 0.20f * lift)
-            g.circle(x + r * 0.07f * l, y + r * 0.13f * l, r * 1.03f)
-            g.color = alpha(0xFF000000.toInt(), 0.10f * lift)
-            g.circle(x + r * 0.12f * l, y + r * 0.22f * l, r * 1.06f)
-        }
-        val fx = x - r * 0.36f * l; val fy = y - r * 0.42f * l
-        if (p == 0) {
-            g.radial(x, y, r, 0xFF5B5B61.toInt(), 0xFF0D0D0F.toInt(), fx, fy, r * 1.45f)
-            g.radial(x, y, r * 0.98f, alpha(0xFFFFFFFF.toInt(), 0.20f), 0x00FFFFFF, fx, fy, r * 0.55f)
-            g.color = alpha(PAPER, 0.42f); g.stroke = maxOf(0.5f, r * 0.05f)
-            g.ring(x, y, r - g.stroke / 2)
-        } else {
-            g.radial(x, y, r, 0xFFFFFFFF.toInt(), 0xFFCBC4B6.toInt(), fx, fy, r * 1.5f)
-            g.color = alpha(INK, 0.30f); g.stroke = maxOf(0.5f, r * 0.05f)
-            g.ring(x, y, r - g.stroke / 2)
+        val t = theme
+        when {
+            t.sticker -> {
+                // a sticker: solid offset shadow, flat body with a lighter cap, plum outline, a glint
+                val ow = maxOf(1.2f, r * 0.11f)
+                if (shadow) { g.color = alpha(t.dark, 0.38f * lift); g.circle(x + r * 0.10f * l, y + r * 0.16f * l, r) }
+                g.color = deep; g.circle(x, y, r)
+                g.color = body; g.circle(x - r * 0.04f * l, y - r * 0.07f * l, r * 0.9f)
+                g.color = alpha(hi, 0.9f); g.stroke = r * 0.13f; g.arc(x, y, r * 0.62f, if (l > 0) 200f else 20f, 70f)
+                g.color = rim; g.stroke = ow; g.ring(x, y, r - ow / 2)
+            }
+            t.grain -> {
+                // printed: flat ink, a second pass a little off register, paper showing through the middle
+                if (shadow) { g.color = alpha(if (p == 1) t.piece[0] else t.piece[1], 0.45f * lift); g.circle(x + r * 0.09f * l, y + r * 0.11f * l, r) }
+                g.color = body; g.circle(x, y, r)
+                g.color = alpha(deep, 0.55f); g.stroke = maxOf(1f, r * 0.09f); g.ring(x, y, r * 0.95f)
+                g.color = alpha(t.light, 0.35f); g.circle(x - r * 0.3f * l, y - r * 0.34f * l, r * 0.22f)
+            }
+            else -> {
+                if (shadow) {
+                    g.color = alpha(0xFF000000.toInt(), 0.20f * lift); g.circle(x + r * 0.07f * l, y + r * 0.13f * l, r * 1.03f)
+                    g.color = alpha(0xFF000000.toInt(), 0.10f * lift); g.circle(x + r * 0.12f * l, y + r * 0.22f * l, r * 1.06f)
+                }
+                val fx = x - r * 0.36f * l; val fy = y - r * 0.42f * l
+                g.radial(x, y, r, hi, deep, fx, fy, r * 1.45f)
+                if (p == 0) g.radial(x, y, r * 0.98f, alpha(0xFFFFFFFF.toInt(), 0.20f), 0x00FFFFFF, fx, fy, r * 0.55f)
+                g.color = rim; g.stroke = maxOf(0.5f, r * 0.05f); g.ring(x, y, r - g.stroke / 2)
+            }
         }
     }
 
-    /** The seal-red token both players chase: a puck, a ball, a knot. */
-    fun seal(g: Gfx, x: Float, y: Float, r: Float, shadow: Boolean = true) {
-        val l = if (lightFlip) -1f else 1f
-        if (shadow) {
-            g.color = alpha(0xFF000000.toInt(), 0.24f)
-            g.circle(x + r * 0.08f * l, y + r * 0.15f * l, r * 1.04f)
-        }
-        g.radial(x, y, r, SEAL_LIGHT, SEAL_DEEP, x - r * 0.35f * l, y - r * 0.4f * l, r * 1.5f)
-        g.color = alpha(0xFF000000.toInt(), 0.28f); g.stroke = maxOf(1.5f, r * 0.06f)
-        g.ring(x, y, r - g.stroke / 2)
+    /** The colour of a cast shadow: soft black, or a solid plum for stickers. */
+    fun shadow(a: Float = 0.22f) = if (theme.sticker) alpha(theme.dark, a * 1.6f) else alpha(0xFF000000.toInt(), a)
+
+    /** A player's long piece (a paddle, a tank's hull, a car), in the theme's finish. Drawn in the current frame. */
+    fun bar(g: Gfx, l: Float, t: Float, r: Float, b: Float, rad: Float, p: Int, shadowDx: Float = 4f, shadowDy: Float = 7f) {
+        val k = if (lightFlip) -1f else 1f
+        g.color = shadow(0.22f); g.round(l + shadowDx * k, t + shadowDy * k, r + shadowDx * k, b + shadowDy * k, rad)
+        if (theme.sticker) { g.color = pieceDeep(p); g.round(l, t, r, b, rad); g.color = piece(p); g.round(l, t, r, b - (b - t) * 0.16f, rad) }
+        else { g.color = piece(p); g.round(l, t, r, b, rad) }
+        g.color = alpha(pieceLight(p), if (theme.sticker) 0.85f else 0.45f)
+        val h = (b - t)
+        g.round(l + minOf(14f, (r - l) * 0.12f), t + h * 0.14f, r - minOf(14f, (r - l) * 0.12f), t + h * 0.38f, h * 0.12f)
+        val w = if (theme.sticker) maxOf(2.5f, h * 0.12f) else 2.5f
+        g.color = pieceRim(p); g.stroke = w; g.roundOutline(l + w / 2, t + w / 2, r - w / 2, b - w / 2, rad)
     }
 
     /** A rounded button drawn in a player's own frame; filled with [fg] when [solid]. */

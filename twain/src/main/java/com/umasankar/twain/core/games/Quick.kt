@@ -74,9 +74,9 @@ class Quick : Game() {
         val k = (since / 0.12f).coerceIn(0f, 1f)
         val s = 150f * (1.35f - 0.35f * k) * (1f + 0.04f * sin(since * 30f) * (1 - k))
         g.save(); g.translate(W / 2, MID); g.rotate(-7f)
-        g.color = Look.alpha(0xFF000000.toInt(), 0.25f * k); g.round(-s + 8, -s + 12, s + 8, s + 12, s * 0.16f)
+        g.color = Look.alpha(Look.shadow(0.25f), k); g.round(-s + 8, -s + 12, s + 8, s + 12, s * 0.16f)
         g.color = Look.alpha(c, 0.4f + 0.6f * k); g.round(-s, -s, s, s, s * 0.16f)
-        g.color = Look.alpha(Look.PAPER, 0.92f * k); g.stroke = s * 0.085f
+        g.color = Look.alpha(if (c == Look.SEAL) Look.ON_SEAL else Look.PAPER, 0.92f * k); g.stroke = s * 0.085f
         g.roundOutline(-s * 0.8f, -s * 0.8f, s * 0.8f, s * 0.8f, s * 0.1f)
         // the sun clearing the horizon
         g.stroke = s * 0.1f

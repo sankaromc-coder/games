@@ -19,7 +19,7 @@ class AndroidGfx(assets: AssetManager) : Gfx {
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
     private val type = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
     private val path = Path()
-    private val faces: Array<Typeface> = arrayOf("newsreader_display.ttf", "atkinson_medium.ttf", "atkinson_bold.ttf").map {
+    private val faces: Array<Typeface> = com.umasankar.twain.core.Look.theme.fonts.map {
         try { Typeface.createFromAsset(assets, "fonts/$it") } catch (_: Exception) { Typeface.DEFAULT }
     }.toTypedArray()
     private val cap = FloatArray(3) { i ->

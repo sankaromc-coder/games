@@ -70,6 +70,29 @@ fun main(args: Array<String>) {
     val out = File(args.getOrElse(0) { "out" }).apply { mkdirs() }
     val what = args.getOrElse(1) { "all" }
 
+    // a theme can be chosen for the whole run: the last argument "theme=pop" / "theme=riso" / "theme=ink"
+    args.firstOrNull { it.startsWith("theme=") }?.let { t ->
+        Look.theme = when (t.substringAfter("=")) { "ink" -> Themes.CLASSIC; "riso" -> Themes.RISO; else -> Themes.POP }
+    }
+
+    if (what == "looks") {
+        for ((tag, th) in listOf("pop" to Themes.POP, "riso" to Themes.RISO)) {
+            Look.theme = th
+            val (a, _) = LoopDuo.pair("Pixel", "Galaxy")
+            val tw = Twain(FakePlatform(a, "Pixel"), Mixer()); tw.resize(SW, SH)
+            shot(out, "look_${tag}_0_menu") { tw.draw(it) }
+            for ((i, id) in listOf(0, 4, 7, 8).withIndex()) {
+                val k = Games.all[id]
+                val game = k.make(); game.start()
+                val bots = Bots(game, 5 + k.id); val pads = arrayOf(Pad(), Pad())
+                run(game, 6f, bots, pads) { it.phase == Game.Phase.PLAY && it.phaseT > 0.05f }
+                run(game, if (id == 8) 7f else 4f, bots, pads)
+                shot(out, "look_${tag}_${i + 1}_${k.name.lowercase()}") { drawGame(it, game) }
+            }
+        }
+        return
+    }
+
     if (what == "all" || what == "menu") {
         val (a, _) = LoopDuo.pair("Pixel", "Galaxy")
         val tw = Twain(FakePlatform(a, "Pixel"), Mixer())

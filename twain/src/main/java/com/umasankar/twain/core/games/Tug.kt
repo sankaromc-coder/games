@@ -71,7 +71,7 @@ class Tug : Game() {
         g.color = Look.SEAL; g.stroke = 9f
         g.line(W / 2, ky, W / 2 - 52 + sway, ky + 46); g.line(W / 2, ky, W / 2 + 48 + sway, ky - 50)
         Look.seal(g, W / 2, ky, 36f)
-        g.color = Look.alpha(Look.PAPER, 0.5f); g.stroke = 3f
+        g.color = Look.alpha(Look.ON_SEAL, 0.55f); g.stroke = 3f
         g.line(W / 2 - 22, ky - 10, W / 2 + 22, ky + 10); g.line(W / 2 - 22, ky + 10, W / 2 + 22, ky - 10)
     }
 

@@ -117,17 +117,7 @@ class Rally : Game() {
     }
 
     private fun paddle(g: Gfx, x: Float, y: Float, p: Int) {
-        val l = if (Look.lightFlip) -1f else 1f
-        val r = PH / 2
-        g.color = Look.alpha(0xFF000000.toInt(), 0.22f)
-        g.round(x - PW / 2 + 4 * l, y - r + 7 * l, x + PW / 2 + 4 * l, y + r + 7 * l, r)
-        g.color = if (p == 0) 0xFF1A1A1D.toInt() else 0xFFE9E3D7.toInt()
-        g.round(x - PW / 2, y - r, x + PW / 2, y + r, r)
-        g.color = if (p == 0) Look.alpha(0xFFFFFFFF.toInt(), 0.16f) else Look.alpha(0xFFFFFFFF.toInt(), 0.75f)
-        val hy = if (l > 0) y - r + 6 else y + 2
-        g.round(x - PW / 2 + 14, hy, x + PW / 2 - 14, hy + r * 0.55f, r * 0.3f)
-        g.color = if (p == 0) Look.alpha(Look.PAPER, 0.4f) else Look.alpha(Look.INK, 0.3f); g.stroke = 2.5f
-        g.roundOutline(x - PW / 2 + 1, y - r + 1, x + PW / 2 - 1, y + r - 1, r)
+        Look.bar(g, x - PW / 2, y - PH / 2, x + PW / 2, y + PH / 2, PH / 2, p)
     }
 
     override fun save(o: SnapOut) { o.f(pxs[0]); o.f(pxs[1]); o.f(bx); o.f(by); o.f(bvx); o.f(bvy); o.f(serve) }

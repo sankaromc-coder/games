@@ -130,7 +130,7 @@ class Tanks : Game() {
             g.roundOutline(RAIL, RAIL, W - RAIL, H - RAIL, 30f)
         }
         val l = if (Look.lightFlip) -1f else 1f
-        for (b in BLOCKS) { g.color = Look.alpha(0xFF000000.toInt(), 0.2f); g.round(b[0] + 6 * l, b[1] + 10 * l, b[2] + 6 * l, b[3] + 10 * l, 10f) }
+        for (b in BLOCKS) { g.color = Look.shadow(0.2f); g.round(b[0] + 6 * l, b[1] + 10 * l, b[2] + 6 * l, b[3] + 10 * l, 10f) }
         Look.inverse(g) { c, bg ->
             for (b in BLOCKS) {
                 g.color = c; g.round(b[0], b[1], b[2], b[3], 10f)
@@ -150,20 +150,19 @@ class Tanks : Game() {
     private fun tank(g: Gfx, p: Int) {
         val l = if (Look.lightFlip) -1f else 1f
         g.save(); g.translate(tx[p], ty[p])
-        g.color = Look.alpha(0xFF000000.toInt(), 0.22f); g.circle(5 * l, 9 * l, TR * 1.05f)
+        g.color = Look.shadow(0.22f); g.circle(5 * l, 9 * l, TR * 1.05f)
         g.rotate(ta[p])
-        val body = if (p == 0) 0xFF17171A.toInt() else 0xFFEDE7DB.toInt()
-        val tread = if (p == 0) 0xFF2E2E33.toInt() else 0xFFC9C1B2.toInt()
-        val rim = if (p == 0) Look.alpha(Look.PAPER, 0.45f) else Look.alpha(Look.INK, 0.35f)
+        val body = Look.piece(p)
+        val tread = Look.pieceDeep(p)
+        val rim = Look.pieceRim(p)
         g.color = tread; g.round(-TR * 0.95f, -TR * 0.92f, TR * 0.95f, -TR * 0.52f, 8f); g.round(-TR * 0.95f, TR * 0.52f, TR * 0.95f, TR * 0.92f, 8f)
-        g.color = rim; g.stroke = 2f
+        g.color = Look.alpha(Look.pieceLight(p), 0.6f); g.stroke = 2f
         var k = -TR * 0.8f
         while (k < TR * 0.9f) { g.line(k, -TR * 0.9f, k, -TR * 0.55f); g.line(k, TR * 0.55f, k, TR * 0.9f); k += 13f }
-        g.color = body; g.round(-TR * 0.78f, -TR * 0.6f, TR * 0.78f, TR * 0.6f, 12f)
-        g.color = rim; g.stroke = 2.5f; g.roundOutline(-TR * 0.78f, -TR * 0.6f, TR * 0.78f, TR * 0.6f, 12f)
+        Look.bar(g, -TR * 0.78f, -TR * 0.6f, TR * 0.78f, TR * 0.6f, 12f, p, 0f, 0f)
         // the barrel, with a red band
         g.color = body; g.round(0f, -8f, TR * 1.35f, 8f, 5f)
-        g.color = rim; g.roundOutline(0f, -8f, TR * 1.35f, 8f, 5f)
+        g.color = rim; g.stroke = 2.5f; g.roundOutline(0f, -8f, TR * 1.35f, 8f, 5f)
         g.color = Look.SEAL; g.rect(TR * 1.12f, -8f, TR * 1.24f, 8f)
         g.restore()
         Look.stone(g, tx[p], ty[p], TR * 0.36f, p, shadow = false)

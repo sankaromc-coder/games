@@ -132,7 +132,7 @@ class Glide : Game() {
 
     override fun drawPieces(g: Gfx) {
         Look.seal(g, px, py, PR)
-        g.color = Look.alpha(0xFF000000.toInt(), 0.22f); g.stroke = 3f; g.ring(px, py, PR * 0.62f)
+        g.color = Look.alpha(Look.ON_SEAL, 0.25f); g.stroke = 3f; g.ring(px, py, PR * 0.62f)
         for (p in 0..1) {
             var x = sx[p]; var y = sy[p]
             // the joining phone draws its own striker under the finger straight away

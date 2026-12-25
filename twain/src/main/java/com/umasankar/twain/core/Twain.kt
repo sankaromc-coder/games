@@ -371,10 +371,11 @@ class Twain(private val pf: Platform, private val mixer: Mixer) {
         val xs = FloatArray(n + 3); val ys = FloatArray(n + 3)
         xs[0] = 0f; ys[0] = -2000f; xs[1] = 1000f; ys[1] = -2000f
         for (k in 0..n) { val x = 1000f * (n - k) / n; xs[k + 2] = x; ys[k + 2] = 420f - 26f * sin(2 * PI * x / 1000f).toFloat() }
-        g.color = Look.INK; g.poly(xs, ys, n + 3, fill = true)
-        g.color = Look.PAPER
+        val th = Look.theme
+        g.color = th.band; g.poly(xs, ys, n + 3, fill = true)
+        g.color = th.onBand
         g.text("Twain", 500f, 200f, 170f, Face.DISPLAY)
-        g.color = Look.alpha(Look.PAPER, 0.62f)
+        g.color = Look.alpha(th.onBand, 0.7f)
         g.text("Ten games for two", 500f, 318f, 36f)
         Look.stone(g, 462f, 416f, 30f, 1)
         Look.stone(g, 538f, 424f, 30f, 0)
@@ -395,13 +396,15 @@ class Twain(private val pf: Platform, private val mixer: Mixer) {
 
         for ((i, k) in Games.all.withIndex()) {
             val r = tileRect(i)
-            val dark = (i / 2 + i % 2) % 2 == 0
-            val fg = if (dark) Look.PAPER else Look.INK
-            val bg = if (dark) Look.INK else Look.PAPER_DEEP
+            val nt = th.tiles.size
+            val ti = if (nt == 2) (i / 2 + i % 2) % 2 else intArrayOf(0, 1, 2, 3, 1, 0, 3, 2, 0, 1)[i] % nt
+            val fg = th.onTiles[ti]
+            val bg = th.tiles[ti]
+            val dark = luminance(bg) < 0.5f
             val press = pressed == i
             val inset = if (press) 6f else 0f
             val dim = role == Role.GUEST
-            g.color = Look.alpha(0xFF000000.toInt(), if (press) 0.06f else 0.12f)
+            g.color = Look.shadow(if (press) 0.06f else 0.12f)
             g.round(r[0] + 4, r[1] + 9, r[2] + 4, r[3] + 9, 34f)
             g.color = bg; g.round(r[0] + inset, r[1] + inset, r[2] - inset, r[3] - inset, 34f)
             if (!dark) { g.color = Look.alpha(Look.INK, 0.12f); g.stroke = 2f; g.roundOutline(r[0] + inset + 1, r[1] + inset + 1, r[2] - inset - 1, r[3] - inset - 1, 33f) }
@@ -409,6 +412,7 @@ class Twain(private val pf: Platform, private val mixer: Mixer) {
             g.color = Look.alpha(fg, 0.45f * fa); g.text((i + 1).toString().padStart(2, '0'), r[0] + 38, r[1] + 46, 24f, Face.BOLD, Align.LEFT)
             g.color = Look.alpha(fg, fa); g.text(k.name, r[0] + 36, r[1] + 136, 70f, Face.DISPLAY, Align.LEFT)
             g.color = Look.alpha(fg, 0.62f * fa); g.text(k.sort, r[0] + 38, r[1] + 192, 27f, Face.TEXT, Align.LEFT)
+            Look.iconAccent = if (bg == th.token) th.dark else if (bg == th.dark) th.token else th.token
             k.icon(g, r[2] - 92f, r[1] + 104f, 68f, Look.alpha(fg, fa))
         }
         val foot = tileRect(Games.all.size - 1)[3] + 80f
@@ -471,6 +475,8 @@ class Twain(private val pf: Platform, private val mixer: Mixer) {
         g.text("This phone shows as ${com.umasankar.duo.DuoHello.clean(pf.phoneName)}", 500f, uiH - 90f, 26f)
         g.restore()
     }
+
+    private fun luminance(c: Int): Float = (0.299f * (c shr 16 and 0xFF) + 0.587f * (c shr 8 and 0xFF) + 0.114f * (c and 0xFF)) / 255f
 
     /** Two stones circling each other while the phones look for one another. */
     private fun orbit(g: Gfx, cx: Float, cy: Float) {

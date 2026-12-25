@@ -137,7 +137,7 @@ class Laps : Game() {
                 val on = rt >= k * (LIGHTS / 3)
                 val go = rt >= LIGHTS
                 val c = if (go) Look.PAPER else if (on) Look.SEAL else Look.STONE
-                g.color = Look.alpha(0xFF000000.toInt(), 0.3f); g.circle(CX - 70f + k * 70f + 3, MID + 5, 24f)
+                g.color = Look.shadow(0.3f); g.circle(CX - 70f + k * 70f + 3, MID + 5, 24f)
                 g.color = c; g.circle(CX - 70f + k * 70f, MID, 22f)
             }
         }
@@ -161,17 +161,11 @@ class Laps : Game() {
             spin = 540f * (1 - k) * k * 2
         } else if (skid[p] > 0f) spin = sin(clock * 50f) * 9f * (skid[p] / 0.16f)
         val l = if (Look.lightFlip) -1f else 1f
-        g.save(); g.translate(x + 4 * l, y + 7 * l); g.rotate(a + 90f + spin)
-        g.color = Look.alpha(0xFF000000.toInt(), 0.28f); g.round(-23f, -39f, 23f, 39f, 14f)
-        g.restore()
         g.save(); g.translate(x, y); g.rotate(a + 90f + spin)
-        val body = if (p == 0) 0xFF141416.toInt() else 0xFFF3EEE4.toInt()
-        val rim = if (p == 0) Look.alpha(Look.PAPER, 0.7f) else Look.alpha(Look.INK, 0.55f)
-        g.color = body; g.round(-22f, -38f, 22f, 38f, 14f)
-        g.color = rim; g.stroke = 3f; g.roundOutline(-22f, -38f, 22f, 38f, 14f)
-        g.color = Look.SEAL; g.rect(-5f, -38f, 5f, 38f)
-        g.color = if (p == 0) Look.alpha(Look.PAPER, 0.85f) else Look.alpha(Look.INK, 0.8f)
-        g.round(-15f, -16f, 15f, -4f, 4f)
+        Look.bar(g, -22f, -38f, 22f, 38f, 14f, p, 3f, 6f)
+        g.color = Look.SEAL; g.rect(-5f, -36f, 5f, 36f)
+        g.color = Look.alpha(Look.pieceLight(p), 0.9f)
+        g.round(-15f, -18f, 15f, -6f, 4f)
         g.restore()
     }
 

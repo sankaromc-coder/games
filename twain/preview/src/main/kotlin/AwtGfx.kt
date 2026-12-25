@@ -30,7 +30,7 @@ class AwtGfx(val img: BufferedImage, fontDir: File = File(System.getProperty("tw
         setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON)
     }
     private val stack = ArrayList<Pair<AffineTransform, Shape?>>()
-    private val fonts: Array<Font> = arrayOf("newsreader_display.ttf", "atkinson_medium.ttf", "atkinson_bold.ttf").map {
+    private val fonts: Array<Font> = com.umasankar.twain.core.Look.theme.fonts.map {
         Font.createFont(Font.TRUETYPE_FONT, File(fontDir, it))
     }.toTypedArray()
     private val cap = FloatArray(3) { i ->

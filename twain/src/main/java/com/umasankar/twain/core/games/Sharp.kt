@@ -132,7 +132,7 @@ class Sharp : Game() {
             when {
                 phase == Phase.POINT && isRight -> {
                     g.color = Look.SEAL; g.round(x - BW / 2, BY - BH / 2, x + BW / 2, BY + BH / 2, 44f)
-                    g.color = Look.PAPER; g.text(label, x, BY, 84f, Face.DISPLAY)
+                    g.color = Look.ON_SEAL; g.text(label, x, BY, 84f, Face.DISPLAY)
                 }
                 locked[p] && pressed[p] == b -> {
                     g.color = Look.alpha(fg, 0.25f); g.stroke = 4f; g.roundOutline(x - BW / 2, BY - BH / 2, x + BW / 2, BY + BH / 2, 44f)
