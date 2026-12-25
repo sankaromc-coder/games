@@ -1,0 +1,11 @@
+.gradle/
+build/
+*/build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+# signing material must never be committed
+keystore.properties
+*.jks
+KEYSTORE_BASE64.txt

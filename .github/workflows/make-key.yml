@@ -1,0 +1,38 @@
+name: Make the games signing key
+
+# Run once, by hand. Makes a new signing key for the games, locked with the KEYSTORE_PASSWORD secret, and hands it
+# over as a text file (KEYSTORE_BASE64.txt) to download from this run's page. Save that text as the secret
+# KEYSTORE_BASE64, keep a copy somewhere safe besides GitHub, then delete this run. Neither the key nor the password
+# is ever printed to the log.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  key:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Make the key
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_PASSWORD" ]; then echo "::error::Add the KEYSTORE_PASSWORD secret first"; exit 1; fi
+          keytool -genkeypair -keystore "$RUNNER_TEMP/games.jks" -storetype PKCS12 -alias games -keyalg RSA -keysize 4096 \
+            -validity 36500 -dname "CN=Games" -storepass:env KEYSTORE_PASSWORD -keypass:env KEYSTORE_PASSWORD > /dev/null
+          base64 -w0 "$RUNNER_TEMP/games.jks" > KEYSTORE_BASE64.txt
+          rm -f "$RUNNER_TEMP/games.jks"
+          echo "Key made. Download KEYSTORE_BASE64 from this run's page."
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: KEYSTORE_BASE64
+          path: KEYSTORE_BASE64.txt
+          retention-days: 1

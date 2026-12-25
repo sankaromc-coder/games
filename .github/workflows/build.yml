@@ -1,0 +1,80 @@
+name: Build a game
+
+on:
+  # Started by hand: Actions → Build a game → Run workflow, then choose the game.
+  workflow_dispatch:
+    inputs:
+      app:
+        description: "Which game to build"
+        type: choice
+        options: [tonic, twain]
+        default: twain
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      APP: ${{ inputs.app }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '8.14.3'
+
+      # The games' own key (alias "games"), never the LAIKA apps' key.
+      - name: Signing key from repository secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then echo "::error::Run 'Make the games signing key' and save KEYSTORE_BASE64 first"; exit 1; fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/games.jks"
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=games\nkeyPassword=%s\n' "$RUNNER_TEMP/games.jks" "$KEYSTORE_PASSWORD" "$KEYSTORE_PASSWORD" > keystore.properties
+
+      - name: Unit tests
+        run: gradle --no-daemon -p $APP/preview test
+
+      - name: Build signed release APK
+        run: |
+          set -o pipefail
+          gradle --no-daemon :$APP:assembleRelease 2>&1 | tee "$RUNNER_TEMP/build.log"
+
+      - name: Report build errors
+        if: failure()
+        run: |
+          { grep -E '^e: |^ERROR:|error: ' "$RUNNER_TEMP/build.log"; grep -A8 'What went wrong' "$RUNNER_TEMP/build.log"; } | grep -v '^> Task' | head -9 | while IFS= read -r l; do echo "::error::$l"; done
+
+      - name: Check permissions and signature
+        run: |
+          APK=$APP/build/outputs/apk/release/$APP-release.apk
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          $BT/aapt2 dump permissions $APK
+          # Games use the Wi-Fi only to find a second phone. They never get the door into the LAIKA apps or a list of other apps.
+          if $BT/aapt2 dump permissions $APK | grep -qE "suite.permission.DOOR|QUERY_ALL_PACKAGES|permission.CAMERA|permission.RECORD_AUDIO|LOCATION"; then echo "::error::$APP must not hold DOOR, QUERY_ALL_PACKAGES, CAMERA, RECORD_AUDIO or location"; exit 1; fi
+          $BT/apksigner verify --print-certs $APK | grep -E "DN|SHA-256"
+          V=$($BT/aapt2 dump badging $APK | grep -oP "versionName='\K[^']+")
+          case "$APP" in tonic) NAME=Tonic;; twain) NAME=Twain;; esac
+          echo "V=$V" >> $GITHUB_ENV; echo "NAME=$NAME" >> $GITHUB_ENV
+          cp $APK $NAME-$V.apk
+
+      - name: Publish as a release (tag <app>-v<version>)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="$APP-v$V"
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "::error::Release $TAG already exists. Raise versionName and versionCode in $APP/build.gradle.kts."; exit 1; fi
+          gh release create "$TAG" "$NAME-$V.apk" --target "$GITHUB_SHA" --title "$NAME $V (build ${{ github.run_number }})" --notes "Signed with the games key." --latest
+
+      - name: Remove key material
+        if: always()
+        run: rm -f keystore.properties "$RUNNER_TEMP/games.jks"

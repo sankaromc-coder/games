@@ -1,0 +1,43 @@
+name: Check the games
+
+# Every push: run each game's tests and make sure its app still builds. Builds here are unsigned and kept nowhere;
+# releases go only through "Build a game".
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [tonic, twain]
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '8.14.3'
+
+      - name: Unit tests
+        run: gradle --no-daemon -p ${{ matrix.app }}/preview test
+
+      - name: Build (unsigned)
+        run: gradle --no-daemon :${{ matrix.app }}:assembleRelease
+
+      - name: No door, no list of other apps
+        run: |
+          APK=${{ matrix.app }}/build/outputs/apk/release/${{ matrix.app }}-release-unsigned.apk
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          $BT/aapt2 dump permissions $APK
+          if $BT/aapt2 dump permissions $APK | grep -qE "suite.permission.DOOR|QUERY_ALL_PACKAGES|permission.CAMERA|permission.RECORD_AUDIO|LOCATION"; then echo "::error::${{ matrix.app }} must not hold DOOR, QUERY_ALL_PACKAGES, CAMERA, RECORD_AUDIO or location"; exit 1; fi
