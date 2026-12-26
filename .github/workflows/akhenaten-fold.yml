@@ -100,7 +100,17 @@ jobs:
           if $BT/aapt2 dump permissions $APK | grep -qE "suite.permission.DOOR|QUERY_ALL_PACKAGES|permission.CAMERA|permission.RECORD_AUDIO|LOCATION"; then echo "::error::the APK holds a permission it must not"; exit 1; fi
           # None of Pharaoh's own files may be inside: they come from your GOG or Steam copy.
           if unzip -l $APK | grep -iqE '\.(sg2|sg3|555|eng|wav|smk)$|pharaoh\.exe'; then echo "::error::the APK contains Pharaoh game files"; exit 1; fi
-          $BT/apksigner verify --print-certs $APK | grep -E "DN|SHA-256"
+          $BT/apksigner verify --verbose --print-certs $APK | grep -E "Verified using|DN|SHA-256"
+          # What an antivirus looks at in the native code: which libraries ship, and whether they can start
+          # programs, run shell commands or load other native code. Reported here for each build.
+          mkdir -p "$RUNNER_TEMP/apk" && unzip -q -o $APK 'lib/*' -d "$RUNNER_TEMP/apk"
+          ls -l "$RUNNER_TEMP"/apk/lib/*/
+          for so in "$RUNNER_TEMP"/apk/lib/*/*.so; do
+            echo "== $(basename "$so") imports:"
+            readelf --dyn-syms -W "$so" | awk '$7 == "UND" {print $8}' | sed 's/@.*//' \
+              | { grep -xE 'fork|vfork|execv|execve|execvp|execl|execlp|posix_spawn|posix_spawnp|popen|system|dlopen|ptrace|mprotect' || true; } \
+              | sort -u | tr '\n' ' '; echo
+          done
           cp $APK "Akhenaten-Fold-$V.apk"
 
       - name: Keep the test APK on the run's page
