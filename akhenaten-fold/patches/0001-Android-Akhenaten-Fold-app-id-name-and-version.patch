@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 06:42:33 +0000
-Subject: [PATCH 1/6] Android: Akhenaten Fold app id, name and version
+Subject: [PATCH 1/9] Android: Akhenaten Fold app id, name and version
 
 Installs as com.umasankar.akhenaten ("Akhenaten Fold") beside the upstream app. The Fold build sets its own version with -PfoldVersionName and -PfoldVersionCode.
 

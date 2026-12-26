@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 13:18:28 +0000
-Subject: [PATCH] Android: start no programs, ask for no storage permission
+Subject: [PATCH 7/9] Android: start no programs, ask for no storage permission
 
 The installer unpacker (innoextract, 7z, unshield) and child_process used fork and exec, which can never work in
 an Android app and look like a dropper to antivirus scanners: on Android they now refuse at once. The game reaches

@@ -1,0 +1,306 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 13:53:09 +0000
+Subject: [PATCH 9/9] Touch: pan and pinch follow the fingers
+
+- The pinch was reversed (spreading the fingers zoomed out): the zoom value counts map pixels per screen pixel.
+- Zoom is always on with touch; the "Zoom" setting is off by default, which sent every pinch back to 100%.
+- After a pinch the zoom glides to where it settles instead of jumping, and the spot under the fingers is held
+  with float maths and a carried pixel fraction, so it no longer creeps.
+- A drag moves the map by the finger's movement times the zoom, so the map stays under the finger at any zoom.
+- Two fingers move and zoom the map even with a building picked, and such a gesture builds nothing; a road the
+  first finger began is dropped.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/graphics/view/zoom.cpp   | 52 +++++++++++++++++++++++-------------
+ src/graphics/view/zoom.h     |  3 +++
+ src/input/scroll.cpp         | 28 ++++++++++++++-----
+ src/widget/camera_scroll.cpp |  4 ++-
+ src/widget/widget_city.cpp   | 19 ++++++++++++-
+ 5 files changed, 79 insertions(+), 27 deletions(-)
+
+diff --git a/src/graphics/view/zoom.cpp b/src/graphics/view/zoom.cpp
+index 53aaa4f..345aa0c 100644
+--- a/src/graphics/view/zoom.cpp
++++ b/src/graphics/view/zoom.cpp
+@@ -4,6 +4,7 @@
+ #include "graphics/elements/menu.h"
+ #include "game/game_config.h"
+ #include "input/input.h"
++#include "platform/platform.h"
+ #include "lookup.h"
+ #include "view.h"
+ #include "js/js_register.h"
+@@ -29,6 +30,9 @@ static void start_touch(const touch_t * first, const touch_t * last, int scale)
+     auto& data = camera_zoom();
+ 
+     data.touch.active = true;
++    data.touch.settling = false;
++    data.touch.carry_x = 0.f;
++    data.touch.carry_y = 0.f;
+     data.input_offset = touch_midpoint(first, last);
+     data.touch.start_zoom = (float)scale;
+     data.touch.current_zoom = (float)scale;
+@@ -49,8 +53,10 @@ void zoom_t::handle_touch(const touch_t * first, const touch_t * last, int scale
+         return;
+     }
+ 
++    // The zoom value counts map pixels per screen pixel: spreading the fingers apart brings the map closer, so
++    // the value falls as the distance between the fingers grows.
+     input_offset = touch_midpoint(first, last);
+-    touch.current_zoom = std::clamp(touch.start_zoom * current_distance / original_distance, zoom_min, zoom_max);
++    touch.current_zoom = std::clamp(touch.start_zoom * original_distance / current_distance, zoom_min, zoom_max);
+ }
+ 
+ // Only 100% draws the city tiles exactly; other zoom levels show faint seams between tiles. A pinch that ends
+@@ -68,6 +74,7 @@ void zoom_t::end_touch() {
+         settled = zoom_default;
+     }
+     target = std::clamp(settled, zoom_min, zoom_max);
++    touch.settling = true;
+ }
+ 
+ void zoom_t::handle_mouse() {
+@@ -95,8 +102,13 @@ void zoom_t::handle_mouse() {
+     input_offset = input::mouse_pos();
+ }
+ 
++// A touch screen has no mouse wheel: there the pinch is the only way to zoom, so zoom is always on.
++static bool zoom_enabled() {
++    return !!game_features::gameui_zoom || platform.is_android() || input::is_touch();
++}
++
+ bool zoom_t::update_value(vec2i* camera_position) {
+-    if (!game_features::gameui_zoom) {
++    if (!zoom_enabled()) {
+         target = zoom_default;
+     }
+ 
+@@ -106,13 +118,17 @@ bool zoom_t::update_value(vec2i* camera_position) {
+     if (!has_touch_input && std::fabs(diff) <= zoom_epsilon) {
+         delta = 0.0f;
+         zoom = target;
++        touch.settling = false;
+         return false;
+     }
+ 
++    // After a pinch the zoom glides to where it settles instead of jumping there.
++    const bool glide = !!game_features::gameui_smooth_zoom || touch.settling;
++
+     auto old_zoom = zoom;
+     float change = 0.0f;
+     if (!has_touch_input) {
+-        if (!game_features::gameui_smooth_zoom) {
++        if (!glide) {
+             // Fixed step zoom: immediately set to target without interpolation
+             change = diff;
+         } else {
+@@ -126,7 +142,7 @@ bool zoom_t::update_value(vec2i* camera_position) {
+ 
+     if (has_touch_input) {
+         target = new_zoom;
+-    } else if (!game_features::gameui_smooth_zoom) {
++    } else if (!glide) {
+         // Fixed step zoom: immediately snap to target
+         new_zoom = target;
+     } else if (std::fabs(target - new_zoom) <= zoom_epsilon) {
+@@ -137,7 +153,7 @@ bool zoom_t::update_value(vec2i* camera_position) {
+     delta = zoom - old_zoom;
+ 
+     // re-center camera around the input point
+-    if (!game_features::gameui_smooth_zoom) {
++    if (!game_features::gameui_smooth_zoom && !has_touch_input && !touch.settling) {
+         vec2i old_offset, new_offset;
+         old_offset.x = calc_adjust_with_percentage<int>(input_offset.x, (int)old_zoom);
+         old_offset.y = calc_adjust_with_percentage<int>(input_offset.y, (int)old_zoom);
+@@ -148,22 +164,20 @@ bool zoom_t::update_value(vec2i* camera_position) {
+         camera_position->x -= new_offset.x - old_offset.x;
+         camera_position->y -= new_offset.y - old_offset.y;
+ 
+-        if (!game_features::gameui_smooth_scrolling && !touch.active) {
++        if (!game_features::gameui_smooth_scrolling) {
+             *camera_position = viewport_t::snap_to_tile(*camera_position, {0, 0});
+         }
+     } else {
+-        // Use float calculations to avoid precision loss and jitter
+-        float old_offset_x = old_zoom * input_offset.x / 100.0f;
+-        float old_offset_y = old_zoom * input_offset.y / 100.0f;
+-        float new_offset_x = zoom * input_offset.x / 100.0f;
+-        float new_offset_y = zoom * input_offset.y / 100.0f;
+-
+-        // Calculate smooth delta and apply to camera
+-        float delta_x = new_offset_x - old_offset_x;
+-        float delta_y = new_offset_y - old_offset_y;
+-
+-        camera_position->x -= (int)std::round(delta_x);
+-        camera_position->y -= (int)std::round(delta_y);
++        // Float maths, and the fraction of a pixel carried to the next frame, so the spot under the fingers
++        // stays put through a pinch instead of creeping as rounding adds up.
++        touch.carry_x -= (zoom - old_zoom) * input_offset.x / 100.0f;
++        touch.carry_y -= (zoom - old_zoom) * input_offset.y / 100.0f;
++        const int step_x = (int)std::round(touch.carry_x);
++        const int step_y = (int)std::round(touch.carry_y);
++        touch.carry_x -= step_x;
++        touch.carry_y -= step_y;
++        camera_position->x += step_x;
++        camera_position->y += step_y;
+     }
+     return true;
+ }
+@@ -180,7 +194,7 @@ float zoom_t::get_percentage() {
+ }
+ 
+ void zoom_t::set_value(float z) {
+-    if (!game_features::gameui_zoom) {
++    if (!zoom_enabled()) {
+         z = zoom_default;
+     }
+ 
+diff --git a/src/graphics/view/zoom.h b/src/graphics/view/zoom.h
+index f7dc25b..25f39c0 100644
+--- a/src/graphics/view/zoom.h
++++ b/src/graphics/view/zoom.h
+@@ -20,6 +20,9 @@ struct zoom_t {
+         bool active;
+         float start_zoom;
+         float current_zoom;
++        bool settling;
++        float carry_x;
++        float carry_y;
+     } touch;
+ 
+     void handle_mouse();
+diff --git a/src/input/scroll.cpp b/src/input/scroll.cpp
+index aed834a..1b68907 100644
+--- a/src/input/scroll.cpp
++++ b/src/input/scroll.cpp
+@@ -8,6 +8,7 @@
+ #include "graphics/screen.h"
+ #include "input/input.h"
+ #include "input/touch.h"
++#include "graphics/view/zoom.h"
+ #include "game/game_config.h"
+ #include "js/js_game.h"
+ 
+@@ -32,15 +33,30 @@ static const vec2i SCROLL_DIRECTION[DIR_8_NONE + 1] = {
+ };
+ 
+ // With two fingers down the map follows the point between them, so a pinch zooms without sliding the map,
+-// and moving both fingers together pans.
+-static vec2i touch_drag_movement() {
++// and moving both fingers together pans. The finger moves in screen pixels and the camera in map pixels, so the
++// movement is scaled by the zoom (and the leftover fraction kept) for the map to stay under the finger.
++static vec2i touch_drag_movement(bool carry_fraction = true) {
+     const touch_t* first = touch_input().earliest();
+     const touch_t* last = touch_input().latest();
++    float sx = (float)first->frame_movement.x;
++    float sy = (float)first->frame_movement.y;
+     if (last->in_use) {
+-        return {(first->frame_movement.x + last->frame_movement.x) / 2,
+-          (first->frame_movement.y + last->frame_movement.y) / 2};
++        sx = (first->frame_movement.x + last->frame_movement.x) * 0.5f;
++        sy = (first->frame_movement.y + last->frame_movement.y) * 0.5f;
+     }
+-    return first->frame_movement;
++
++    const float map_per_screen = camera_zoom().zoom / 100.f;
++    if (!carry_fraction) {
++        return {(int)std::round(sx * map_per_screen), (int)std::round(sy * map_per_screen)};
++    }
++    static float carry_x = 0.f;
++    static float carry_y = 0.f;
++    carry_x += sx * map_per_screen;
++    carry_y += sy * map_per_screen;
++    const vec2i map = {(int)std::round(carry_x), (int)std::round(carry_y)};
++    carry_x -= map.x;
++    carry_y -= map.y;
++    return map;
+ }
+ 
+ scroll_t& scroll_state() {
+@@ -247,7 +263,7 @@ bool scroll_t::drag_end() {
+     drag.apply_middle_mouse_pan_speed = false;
+ 
+     if (drag.is_touch && has_scrolled) {
+-        const vec2i movement = touch_drag_movement();
++        const vec2i movement = touch_drag_movement(false);
+         const double frames = drag.frame_ms / SPEED_FRAME_TIME_MS;
+         speed_set_target(speed.x, -movement.x / frames, SPEED_CHANGE_IMMEDIATE, 1);
+         speed_set_target(speed.y, -movement.y / frames, SPEED_CHANGE_IMMEDIATE, 1);
+diff --git a/src/widget/camera_scroll.cpp b/src/widget/camera_scroll.cpp
+index 14902f9..0921942 100644
+--- a/src/widget/camera_scroll.cpp
++++ b/src/widget/camera_scroll.cpp
+@@ -31,6 +31,7 @@ void camera_scroll_update() {
+ 
+ void camera_scroll_touch(const touch_t* t, bool placing, bool capture_input) {
+     if (placing) {
++        scroll_state().drag_end();
+         if (t->has_started) {
+             scroll_state().set_custom_margins(camera().offset, camera().size_pixels);
+         }
+@@ -45,7 +46,8 @@ void camera_scroll_touch(const touch_t* t, bool placing, bool capture_input) {
+         return;
+     }
+ 
+-    if (t->has_started || touch_input().latest()->was_click()) {
++    // A drag also starts when a second finger joins a touch that began while placing a building.
++    if (t->has_started || touch_input().latest()->has_started || touch_input().latest()->was_click()) {
+         scroll_state().drag_start(scroll_t::drag_source::touch);
+         return;
+     }
+diff --git a/src/widget/widget_city.cpp b/src/widget/widget_city.cpp
+index ccd03e9..a45b0ef 100644
+--- a/src/widget/widget_city.cpp
++++ b/src/widget/widget_city.cpp
+@@ -1184,6 +1184,10 @@ void screen_city_t::confirm_construction_placement() {
+       city_planner().in_progress ? 1 : 0);
+ }
+ 
++// Set once a second finger joins the gesture, until every finger is lifted. Two fingers always move and zoom the
++// map, even with a building picked, and nothing is built by such a gesture.
++static bool g_multi_touch_gesture = false;
++
+ void screen_city_t::handle_touch_scroll(const touch_t * t, bool fore_capture_input) {
+     struct holder_capture_input {
+         holder_capture_input(screen_city_t& s, const touch_t *t, bool h) : screen(s), touch(t), hold(h) {
+@@ -1204,7 +1208,7 @@ void screen_city_t::handle_touch_scroll(const touch_t * t, bool fore_capture_inp
+     };
+ 
+     holder_capture_input capture_holder(*this, t, fore_capture_input);
+-    camera_scroll_touch(t, city_planner().build_type != BUILDING_NONE, capture_input);
++    camera_scroll_touch(t, city_planner().build_type != BUILDING_NONE && !g_multi_touch_gesture, capture_input);
+ }
+ 
+ void screen_city_t::handle_touch_zoom(const touch_t* first, const touch_t* last) {
+@@ -1227,6 +1231,15 @@ void screen_city_t::handle_first_touch(tile2i tile) {
+     const touch_t* first = touch_input().earliest();
+     e_building_type type = city_planner().build_type;
+ 
++    if (g_multi_touch_gesture) {
++        // A road or wall the first finger began to drag is dropped; the picked building stays picked.
++        if (city_planner().in_progress && city_planner().draggable()) {
++            city_planner().construction_cancel();
++        }
++        handle_touch_scroll(first, false);
++        return;
++    }
++
+     if (first->was_click()) {
+         if (city_mode_select_at(tile)) {
+             return;
+@@ -1309,9 +1322,13 @@ void screen_city_t::handle_last_touch(void) {
+ void screen_city_t::handle_touch() {
+     const touch_t* first = touch_input().earliest();
+     if (!first->in_use) {
++        g_multi_touch_gesture = false;
+         scroll_state().restore_margins();
+         return;
+     }
++    if (touch_input().latest()->in_use) {
++        g_multi_touch_gesture = true;
++    }
+ 
+     if (city_planner().build_type && (first->has_started || first->has_ended)) {
+         logs::info("[build-btn] CITY touch leaked start=(%d,%d) cur=(%d,%d) started=%d ended=%d click=%d",

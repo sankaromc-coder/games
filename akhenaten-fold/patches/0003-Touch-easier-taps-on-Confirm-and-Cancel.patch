@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 06:42:33 +0000
-Subject: [PATCH 3/6] Touch: easier taps on Confirm and Cancel
+Subject: [PATCH 3/9] Touch: easier taps on Confirm and Cancel
 
 A touch within 16 px of a construction button counts for it, and the nearer button wins where the padded areas of the stacked buttons overlap (a touch just above Confirm used to cancel). A finger may move 10 px before a tap becomes a drag.
 

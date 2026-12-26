@@ -1,0 +1,122 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 13:53:09 +0000
+Subject: [PATCH 8/9] Android: the script engine and dev tools start no
+ programs either
+
+After 0007 the native library still imported fork, execl, execvp, popen and system, from daScript's process
+functions (popen, spawn_process, system...), its JIT linker step, the speech-file generator and the file dialog's
+mkdir. On Android these now refuse or use plain calls, so the library carries none of them. No game script uses
+the process functions.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../src/builtin/module_builtin_fio.cpp        | 26 +++++++++++++++++++
+ src/das/dascript/src/builtin/module_jit.cpp   |  6 +++--
+ src/dev/imguifiledialog.cpp                   |  4 +--
+ src/figure/figure_phrase.cpp                  |  2 +-
+ 4 files changed, 33 insertions(+), 5 deletions(-)
+
+diff --git a/src/das/dascript/src/builtin/module_builtin_fio.cpp b/src/das/dascript/src/builtin/module_builtin_fio.cpp
+index 2c5256c..89a2f98 100644
+--- a/src/das/dascript/src/builtin/module_builtin_fio.cpp
++++ b/src/das/dascript/src/builtin/module_builtin_fio.cpp
+@@ -1141,6 +1141,31 @@ namespace das {
+         _exit(ec);
+     }
+ 
++#if defined(__ANDROID__)
++    // An Android game never runs other programs, shells or commands, so on Android the script language's process
++    // functions refuse at once and the library holds no fork, exec, popen or system.
++    #define DAS_NO_PROCESS { context->throw_error_at(at, "%s is not available on Android", __FUNCTION__); }
++    int builtin_popen_impl ( const char *, bool, const TBlock<void,const FILE *> &, Context * context, LineInfoArg * at ) { DAS_NO_PROCESS return -1; }
++    int builtin_popen_binary ( const char *, const TBlock<void,const FILE *> &, Context * context, LineInfoArg * at ) { DAS_NO_PROCESS return -1; }
++    int builtin_popen ( const char *, const TBlock<void,const FILE *> &, Context * context, LineInfoArg * at ) { DAS_NO_PROCESS return -1; }
++    int builtin_popen_timeout ( const char *, float, const TBlock<void,const FILE *> &, Context * context, LineInfoArg * at ) { DAS_NO_PROCESS return -1; }
++    bool builtin_spawn_argv ( const Array &, Context * context, LineInfoArg * at ) { DAS_NO_PROCESS return false; }
++    int builtin_popen_argv ( const Array &, float, const TBlock<void,const FILE *> &, Context * context, LineInfoArg * at ) { DAS_NO_PROCESS return -1; }
++    int builtin_popen_argv_in ( const Array &, const char *, const Array &, float, const TBlock<void,const FILE *> &, Context * context, LineInfoArg * at ) { DAS_NO_PROCESS return -1; }
++    int builtin_popen_argv_pipe ( const Array &, const TBlock<void,const FILE *,const FILE *> &, Context * context, LineInfoArg * at ) { DAS_NO_PROCESS return -1; }
++    struct DasSubProcess { int unused = 0; };
++    DasSubProcess * builtin_spawn_process ( const Array &, const char *, const Array &, Context * context, LineInfoArg * at ) { DAS_NO_PROCESS return nullptr; }
++    bool builtin_process_drain ( DasSubProcess *, const TBlock<void,char *> &, Context * context, LineInfoArg * at ) { DAS_NO_PROCESS return false; }
++    int builtin_process_poll ( DasSubProcess *, Context * context, LineInfoArg * at ) { DAS_NO_PROCESS return -1; }
++    int builtin_process_wait ( DasSubProcess *, float, Context * context, LineInfoArg * at ) { DAS_NO_PROCESS return -1; }
++    void builtin_process_terminate ( DasSubProcess *, Context * context, LineInfoArg * at ) { DAS_NO_PROCESS }
++    void builtin_process_kill ( DasSubProcess *, Context * context, LineInfoArg * at ) { DAS_NO_PROCESS }
++    int builtin_process_pid ( DasSubProcess *, Context * context, LineInfoArg * at ) { DAS_NO_PROCESS return -1; }
++    bool builtin_process_alive ( int32_t, Context *, LineInfoArg * ) { return false; }
++    void builtin_close_process ( DasSubProcess * p, Context *, LineInfoArg * ) { delete p; }
++    int builtin_system ( const char *, Context * context, LineInfoArg * at ) { DAS_NO_PROCESS return -1; }
++    #undef DAS_NO_PROCESS
++#else
+     int builtin_popen_impl ( const char * cmd, bool bin, const TBlock<void,const FILE *> & blk, Context * context, LineInfoArg * at ) {
+         if ( !cmd ) {
+             context->throw_error_at(at, "popen of null");
+@@ -2277,6 +2302,7 @@ namespace das {
+         return system(cmd);
+ #endif
+     }
++#endif
+ 
+     char * get_full_file_name ( const char * path, Context * context, LineInfoArg * at ) {
+         if ( !path ) return nullptr;
+diff --git a/src/das/dascript/src/builtin/module_jit.cpp b/src/das/dascript/src/builtin/module_jit.cpp
+index b6c155d..a07f278 100644
+--- a/src/das/dascript/src/builtin/module_jit.cpp
++++ b/src/das/dascript/src/builtin/module_jit.cpp
+@@ -253,7 +253,8 @@ namespace das {
+         return result;
+     }
+ 
+-#if (defined(_WIN32) || defined(__linux__) || defined(__APPLE__)) && !defined(_GAMING_XBOX) && !defined(_DURANGO)
++// Android builds no native code at run time and runs no linker: the stubs below stand in.
++#if (defined(_WIN32) || defined(__linux__) || defined(__APPLE__)) && !defined(_GAMING_XBOX) && !defined(_DURANGO) && !defined(__ANDROID__)
+     // Run a fully-formed linker command via popen, drain it to EOF keeping the
+     // last 16KB of combined stdout/stderr (the diagnostic sits at the end; a
+     // reader that stops early kills the linker with SIGPIPE), then log success
+@@ -587,7 +588,8 @@ namespace das {
+         return ok;
+     }
+ 
+-#if (defined(_WIN32) || defined(__linux__) || defined(__APPLE__)) && !defined(_GAMING_XBOX) && !defined(_DURANGO)
++// Android builds no native code at run time and runs no linker: the stubs below stand in.
++#if (defined(_WIN32) || defined(__linux__) || defined(__APPLE__)) && !defined(_GAMING_XBOX) && !defined(_DURANGO) && !defined(__ANDROID__)
+     // Cross-compile-link a wasm32 object into a standalone .wasm via emcc.
+     //   runtimeLibPath — path to libDaScript_runtime.a (wasm32). Optional:
+     //     present  → link runtime symbols (das_*, malloc, memcpy, …) in.
+diff --git a/src/dev/imguifiledialog.cpp b/src/dev/imguifiledialog.cpp
+index dbd5c2d..0ad2521 100644
+--- a/src/dev/imguifiledialog.cpp
++++ b/src/dev/imguifiledialog.cpp
+@@ -469,7 +469,7 @@ public:
+                 std::string str = std::string("FS.mkdir('") + vName + "');";
+                 emscripten_run_script(str.c_str());
+                 res = true;
+-#elif defined(GAME_PLATFORM_IOS)
++#elif defined(GAME_PLATFORM_IOS) || defined(__ANDROID__)
+                 res = mkdir(vName.c_str(), 0755) == 0;
+ #elif defined(_IGFD_UNIX_)
+                 char buffer[PATH_MAX] = {};
+@@ -633,7 +633,7 @@ public:
+                 std::string str = std::string("FS.mkdir('") + vName + "');";
+                 emscripten_run_script(str.c_str());
+                 res = true;
+-#elif defined(GAME_PLATFORM_IOS)
++#elif defined(GAME_PLATFORM_IOS) || defined(__ANDROID__)
+                 res = mkdir(vName.c_str(), 0755) == 0;
+ #elif defined(_IGFD_UNIX_)
+                 char buffer[PATH_MAX] = {};
+diff --git a/src/figure/figure_phrase.cpp b/src/figure/figure_phrase.cpp
+index cdaf376..ac692b0 100644
+--- a/src/figure/figure_phrase.cpp
++++ b/src/figure/figure_phrase.cpp
+@@ -64,7 +64,7 @@ void ANK_PERMANENT_CALLBACK(event_synthesize_figure_phrase, ev) {
+     cmd.printf("%s -l en -p \"%s\" -f %s -o \"%s\"", tts_cmd_exe, localization().text_from_key(phrase_text.c_str()),
+       prefix.c_str(), out_rel.c_str());
+ 
+-#if defined(GAME_PLATFORM_IOS)
++#if defined(GAME_PLATFORM_IOS) || defined(__ANDROID__)
+     const bool generated = false;
+ #else
+     const bool generated = std::system(cmd.c_str()) == 0;

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 06:42:33 +0000
-Subject: [PATCH 2/6] Android: sharp whole-number scale, kept per screen shape
+Subject: [PATCH 2/9] Android: sharp whole-number scale, kept per screen shape
 
 The interface scale followed the screen density (about 2.6x on a Fold), which smooths every pixel. Take the largest whole-number scale that fits, unless it is much below the density, so pixels stay crisp and more of the city shows. A wide screen (a Fold's cover) and a near-square one (its inner screen) each keep their own scale, auto or picked in Display options, so folding and unfolding switch between them.
 

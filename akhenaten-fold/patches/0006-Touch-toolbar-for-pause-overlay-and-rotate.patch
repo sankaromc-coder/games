@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 06:42:40 +0000
-Subject: [PATCH 6/6] Touch: toolbar for pause, overlay and rotate
+Subject: [PATCH 6/9] Touch: toolbar for pause, overlay and rotate
 
 A touch screen has no P, Space or R key. Pause/Resume and Overlay sit at the bottom left of the city view, with Rotate while a building is being placed, drawn with the game's label buttons. A gesture that starts on them never reaches the map. The paused banner says to tap Resume instead of naming a key.
 

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 06:42:40 +0000
-Subject: [PATCH 5/6] Touch: press and hold shows what something is
+Subject: [PATCH 5/9] Touch: press and hold shows what something is
 
 A finger held still for hold_time (450 ms) shows the tooltip, above the fingertip, whenever tooltips are on, and lifting it then presses nothing. Finger-up now records its time, so a long still press no longer counts as a tap.
 

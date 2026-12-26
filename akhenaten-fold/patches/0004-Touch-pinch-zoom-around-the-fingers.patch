@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 06:42:33 +0000
-Subject: [PATCH 4/6] Touch: pinch zoom around the fingers
+Subject: [PATCH 4/9] Touch: pinch zoom around the fingers
 
 Zoom around the point between the two fingers with a float ratio, pan by the movement of that point, keep the map-edge limit the mouse wheel has, and settle at 100% when a pinch ends near it (other levels show tile seams), else on the wheel's steps.
 

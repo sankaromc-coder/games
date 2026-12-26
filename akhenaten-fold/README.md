@@ -26,17 +26,19 @@ an arm64 APK signed with the games key.
    scale picked in Display options is kept for the screen it was picked on.
 2. **Easier taps.** The build Confirm and Cancel buttons answer to a touch a little outside them, and the nearer one
    wins where they are close. A finger may wobble a little more before a tap counts as a drag.
-3. **Pinch zoom around your fingers.** The city zooms around the point between the two fingers, moving both fingers
-   pans, and a pinch settles at 100% when it ends near it (other levels show faint seams between tiles), or else on
-   the same steps as the mouse wheel.
+3. **Pan and pinch that follow your fingers.** Dragging moves the map exactly with the finger at any zoom, with a
+   short glide after a flick. Spreading two fingers brings the map closer around the point between them, moving both
+   fingers pans, and two fingers work even with a building picked (they never build). Zoom is always on with touch.
+   When the fingers lift, the zoom glides to 100% if it is near it (other levels show faint seams between tiles), or
+   else to the nearest mouse-wheel step.
 4. **Press and hold to see what something is.** Holding a finger still shows the tooltip above it, and lifting it then
    presses nothing. A hold on the map no longer counts as a tap.
 5. **Touch toolbar.** Pause or Resume and Overlay (the Space key) sit in the bottom-left corner of the city, and
    Rotate (the R key) joins them while you place a building. Game speed and map rotation were already on screen.
-6. **Nothing an Android game shouldn't do.** The installer unpacker and the helper that starts other programs can't
-   work in an Android app, so on Android they refuse at once instead of carrying code that runs programs. The game
-   asks for no storage permission: it reaches your Pharaoh folder only through the folder picker. Each build reports
-   the libraries it ships and what they can do.
+6. **Nothing an Android game shouldn't do.** Nothing in the app can start another program, run a shell command or
+   call `system`: the installer unpacker, the script language's process functions, its JIT linker step and two
+   developer tools refuse on Android instead. The game asks for no storage permission: it reaches your Pharaoh folder
+   only through the folder picker. Each build lists the native libraries it ships and any such imports left.
 
 The app is called **Akhenaten Fold** (`com.umasankar.akhenaten`), so it installs beside the original Akhenaten app.
 
