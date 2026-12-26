@@ -111,6 +111,10 @@ jobs:
               | { grep -xE 'fork|vfork|execv|execve|execvp|execl|execlp|posix_spawn|posix_spawnp|popen|system|dlopen|ptrace|mprotect' || true; } \
               | sort -u | tr '\n' ' '; echo
           done
+          # If any program-starting import is left, name the object file it comes from.
+          NM=$(find "$ANDROID_HOME/ndk" -name llvm-nm -type f | head -1)
+          find engine/android -name '*.o' -path '*arm64*' | xargs -r "$NM" -A 2>/dev/null \
+            | { grep -E ' U (fork|vfork|execv|execve|execvp|execl|execlp|popen|system)$' || true; } | sed 's|.*/CMakeFiles/||'
           cp $APK "Akhenaten-Fold-$V.apk"
 
       - name: Keep the test APK on the run's page

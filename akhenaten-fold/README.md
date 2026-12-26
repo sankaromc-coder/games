@@ -36,8 +36,8 @@ an arm64 APK signed with the games key.
 5. **Touch toolbar.** Pause or Resume and Overlay (the Space key) sit in the bottom-left corner of the city, and
    Rotate (the R key) joins them while you place a building. Game speed and map rotation were already on screen.
 6. **Nothing an Android game shouldn't do.** Nothing in the app can start another program, run a shell command or
-   call `system`: the installer unpacker, the script language's process functions, its JIT linker step and two
-   developer tools refuse on Android instead. The game asks for no storage permission: it reaches your Pharaoh folder
+   call `system`: the installer unpacker, the script language's process functions, its JIT linker step, two
+   developer tools, Dear ImGui's link opener and SDL_mixer's music command are switched off on Android. The game asks for no storage permission: it reaches your Pharaoh folder
    only through the folder picker. Each build lists the native libraries it ships and any such imports left.
 
 The app is called **Akhenaten Fold** (`com.umasankar.akhenaten`), so it installs beside the original Akhenaten app.

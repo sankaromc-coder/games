@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 14:15:26 +0000
+Subject: [PATCH] Android: no bundled library starts other programs
+
+The 0.1.2 build report still listed fork and execvp. They come from Dear ImGui's default "open in shell" handler,
+which starts xdg-open, and SDL_mixer's external music player command could add them too. Android builds now define
+IMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS and set SDL2MIXER_CMD=OFF (as the iOS build already does).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ android/akhenaten/build.gradle                | 2 ++
+ android/akhenaten/src/main/cpp/CMakeLists.txt | 2 ++
+ 2 files changed, 4 insertions(+)
+
+diff --git a/android/akhenaten/build.gradle b/android/akhenaten/build.gradle
+index 1becef8..c76397b 100644
+--- a/android/akhenaten/build.gradle
++++ b/android/akhenaten/build.gradle
+@@ -308,6 +308,8 @@ def createBuildLibraryTask(libName, abi) {
+                     "-DSDL2MIXER_MIDI=OFF",
+                     "-DSDL2MIXER_OPUS=OFF",
+                     "-DSDL2MIXER_WAVPACK=OFF",
++                    // No external music player command: it would make the game able to start other programs.
++                    "-DSDL2MIXER_CMD=OFF",
+                     // Явно указываем линковку с libc++ для SDL2_mixer, так как SDL2 использует C++
+                     "-DCMAKE_SHARED_LINKER_FLAGS=-static-libstdc++ -lc++_static"
+                 ])
+diff --git a/android/akhenaten/src/main/cpp/CMakeLists.txt b/android/akhenaten/src/main/cpp/CMakeLists.txt
+index 87ea75a..cde6231 100644
+--- a/android/akhenaten/src/main/cpp/CMakeLists.txt
++++ b/android/akhenaten/src/main/cpp/CMakeLists.txt
+@@ -216,6 +216,8 @@ target_compile_definitions(akhenaten PRIVATE
+     HAVE_MEMCPY=1
+     STDC_HEADERS=1
+     HAVE_MPGLIB=1
++    # Dear ImGui would open links by starting xdg-open with fork and execvp; the game needs no such thing here.
++    IMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS
+ )
+ 
+ # Compiler options (C++ only).
