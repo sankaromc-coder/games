@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 14:15:26 +0000
+Subject: [PATCH] Android: SDL_mixer without its music command
+
+SDL_mixer's "music command" plays music through an external program with fork and execvp; the 0.1.2 build report
+showed those two imports left. The iOS build already sets SDL2MIXER_CMD=OFF; the Android dependency build now does
+too.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ android/akhenaten/build.gradle | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/android/akhenaten/build.gradle b/android/akhenaten/build.gradle
+index 1becef8..c76397b 100644
+--- a/android/akhenaten/build.gradle
++++ b/android/akhenaten/build.gradle
+@@ -308,6 +308,8 @@ def createBuildLibraryTask(libName, abi) {
+                     "-DSDL2MIXER_MIDI=OFF",
+                     "-DSDL2MIXER_OPUS=OFF",
+                     "-DSDL2MIXER_WAVPACK=OFF",
++                    // No external music player command: it would make the game able to start other programs.
++                    "-DSDL2MIXER_CMD=OFF",
+                     // Явно указываем линковку с libc++ для SDL2_mixer, так как SDL2 использует C++
+                     "-DCMAKE_SHARED_LINKER_FLAGS=-static-libstdc++ -lc++_static"
+                 ])
