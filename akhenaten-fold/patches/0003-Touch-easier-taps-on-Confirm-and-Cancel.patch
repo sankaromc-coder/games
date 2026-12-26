@@ -1,0 +1,70 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 06:42:33 +0000
+Subject: [PATCH 3/6] Touch: easier taps on Confirm and Cancel
+
+A touch within 16 px of a construction button counts for it, and the nearer button wins where the padded areas of the stacked buttons overlap (a touch just above Confirm used to cancel). A finger may move 10 px before a tap becomes a drag.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/scripts/scroll.js      |  2 +-
+ src/window/window_city.cpp | 27 +++++++++++++++++++--------
+ 2 files changed, 20 insertions(+), 9 deletions(-)
+
+diff --git a/src/scripts/scroll.js b/src/scripts/scroll.js
+index b139369..10df83c 100644
+--- a/src/scripts/scroll.js
++++ b/src/scripts/scroll.js
+@@ -16,7 +16,7 @@ scroll_config {
+ 
+ touch_config {
+     click_time: 300
+-    not_moving_range: 5
++    not_moving_range: 10
+     scroll_finger_radius: 25
+     move_end_tolerance: 60
+     stale_touch_time: 3000
+diff --git a/src/window/window_city.cpp b/src/window/window_city.cpp
+index f915280..dc46567 100644
+--- a/src/window/window_city.cpp
++++ b/src/window/window_city.cpp
+@@ -88,20 +88,31 @@ static int construction_buttons_count() {
+     return platform.is_android() ? 2 : 1;
+ }
+ 
++// How far outside a rectangle a point is, in pixels along each axis; 0 inside it.
++static vec2i distance_outside(vec2i pt, vec2i pos, vec2i size) {
++    const int dx = pt.x < pos.x ? pos.x - pt.x : (pt.x >= pos.x + size.x ? pt.x - (pos.x + size.x - 1) : 0);
++    const int dy = pt.y < pos.y ? pos.y - pt.y : (pt.y >= pos.y + size.y ? pt.y - (pos.y + size.y - 1) : 0);
++    return {dx, dy};
++}
++
++// A fingertip is wider than these buttons: a touch near one counts for it. Where the padded areas of two
++// stacked buttons overlap, the nearer button wins, so a touch just above Confirm never cancels.
+ int window_city::construction_button_at(vec2i pt) {
+     const vec2i base = construction_buttons_base_pos();
+     const int count = construction_buttons_count();
+-    const int padding = 12; // Touch padding for touchscreen interactions
++    const int padding = 16;
++    int best = -1;
++    int best_distance = padding + 1;
+     for (int i = 0; i < count; i++) {
+         const construction_button_t& btn = construction_buttons[i];
+-        const int x0 = base.x + btn.pos.x - padding;
+-        const int x1 = base.x + btn.pos.x + btn.size.x + padding;
+-        const int y0 = base.y + btn.pos.y - padding;
+-        const int y1 = base.y + btn.pos.y + btn.size.y + padding;
+-        if (pt.x >= x0 && pt.x < x1 && pt.y >= y0 && pt.y < y1)
+-            return i;
++        const vec2i d = distance_outside(pt, base + btn.pos, btn.size);
++        const int distance = std::max(d.x, d.y);
++        if (distance < best_distance) {
++            best_distance = distance;
++            best = i;
++        }
+     }
+-    return -1;
++    return best;
+ }
+ 
+ bool is_in_construction_buttons_region(vec2i pt) {

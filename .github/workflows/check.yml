@@ -4,6 +4,10 @@ name: Check the games
 # releases go only through "Build a game".
 on:
   push:
+    # Akhenaten Fold has its own workflow.
+    paths-ignore:
+      - 'akhenaten-fold/**'
+      - '.github/workflows/akhenaten-fold.yml'
   workflow_dispatch:
 
 permissions:

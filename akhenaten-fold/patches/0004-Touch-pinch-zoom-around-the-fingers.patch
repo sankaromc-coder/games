@@ -1,0 +1,192 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 06:42:33 +0000
+Subject: [PATCH 4/6] Touch: pinch zoom around the fingers
+
+Zoom around the point between the two fingers with a float ratio, pan by the movement of that point, keep the map-edge limit the mouse wheel has, and settle at 100% when a pinch ends near it (other levels show tile seams), else on the wheel's steps.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/graphics/view/zoom.cpp | 50 ++++++++++++++++++++++++++------------
+ src/graphics/view/zoom.h   |  4 +--
+ src/input/scroll.cpp       | 24 +++++++++++++-----
+ src/widget/widget_city.cpp | 13 ++++++++--
+ 4 files changed, 65 insertions(+), 26 deletions(-)
+
+diff --git a/src/graphics/view/zoom.cpp b/src/graphics/view/zoom.cpp
+index 1baf27e..53aaa4f 100644
+--- a/src/graphics/view/zoom.cpp
++++ b/src/graphics/view/zoom.cpp
+@@ -15,41 +15,59 @@ zoom_t& camera_zoom() {
+     return g_zoom;
+ }
+ 
++static vec2i touch_midpoint(const touch_t* first, const touch_t* last) {
++    return {(first->current_point.x + last->current_point.x) / 2, (first->current_point.y + last->current_point.y) / 2};
++}
++
++static float touch_distance(vec2i a, vec2i b) {
++    const float dx = (float)(a.x - b.x);
++    const float dy = (float)(a.y - b.y);
++    return std::sqrt(dx * dx + dy * dy);
++}
++
+ static void start_touch(const touch_t * first, const touch_t * last, int scale) {
+     auto& data = camera_zoom();
+ 
+     data.touch.active = true;
+-    data.input_offset = first->current_point;
+-    data.touch.start_zoom = scale;
+-    data.touch.current_zoom = scale;
++    data.input_offset = touch_midpoint(first, last);
++    data.touch.start_zoom = (float)scale;
++    data.touch.current_zoom = (float)scale;
+ }
+ 
++// The zoom follows the spread of the two fingers and holds the spot between them still, so the city grows or
++// shrinks around what is under the fingers. Moving both fingers together pans (see scroll_t).
+ void zoom_t::handle_touch(const touch_t * first, const touch_t * last, int scale) {
+     if (!touch.active) {
+         start_touch(first, last, scale);
+         return;
+     }
+ 
+-    int original_distance, current_distance;
+-    vec2i temp;
+-    temp.x = first->start_point.x - last->start_point.x;
+-    temp.y = first->start_point.y - last->start_point.y;
+-    original_distance = (int)sqrtf(temp.x * temp.x + temp.y * temp.y);
+-    temp.x = first->current_point.x - last->current_point.x;
+-    temp.y = first->current_point.y - last->current_point.y;
+-    current_distance = (int)sqrtf(temp.x * temp.x + temp.y * temp.y);
+-
+-    if (!original_distance || !current_distance) {
++    const float original_distance = touch_distance(first->start_point, last->start_point);
++    const float current_distance = touch_distance(first->current_point, last->current_point);
++    if (original_distance < 1.f || current_distance < 1.f) {
+         touch.active = false;
+         return;
+     }
+ 
+-    int finger_distance_percentage = calc_percentage(current_distance, original_distance);
+-    touch.current_zoom = calc_percentage(touch.start_zoom, finger_distance_percentage);
++    input_offset = touch_midpoint(first, last);
++    touch.current_zoom = std::clamp(touch.start_zoom * current_distance / original_distance, zoom_min, zoom_max);
+ }
+ 
++// Only 100% draws the city tiles exactly; other zoom levels show faint seams between tiles. A pinch that ends
++// near 100% settles on it, and any other ends on the same steps the mouse wheel uses.
+ void zoom_t::end_touch() {
++    if (!touch.active) {
++        return;
++    }
+     touch.active = false;
++
++    const float step = zoom_speed;
++    const float snap_to_default = step * 0.75f;
++    float settled = zoom_default + std::round((zoom - zoom_default) / step) * step;
++    if (std::fabs(zoom - zoom_default) <= snap_to_default) {
++        settled = zoom_default;
++    }
++    target = std::clamp(settled, zoom_min, zoom_max);
+ }
+ 
+ void zoom_t::handle_mouse() {
+@@ -101,7 +119,7 @@ bool zoom_t::update_value(vec2i* camera_position) {
+             change = diff * zoom_lerp_coeff;
+         }
+     } else {
+-        change = (float)(touch.current_zoom - zoom);
++        change = touch.current_zoom - zoom;
+     }
+ 
+     float new_zoom = std::clamp(zoom + change, zoom_min, zoom_max); // todo: bind camera to max window size... or find a way to mask the borders
+diff --git a/src/graphics/view/zoom.h b/src/graphics/view/zoom.h
+index daced1b..f7dc25b 100644
+--- a/src/graphics/view/zoom.h
++++ b/src/graphics/view/zoom.h
+@@ -18,8 +18,8 @@ struct zoom_t {
+ 
+     struct {
+         bool active;
+-        int start_zoom;
+-        int current_zoom;
++        float start_zoom;
++        float current_zoom;
+     } touch;
+ 
+     void handle_mouse();
+diff --git a/src/input/scroll.cpp b/src/input/scroll.cpp
+index 1e8dafd..aed834a 100644
+--- a/src/input/scroll.cpp
++++ b/src/input/scroll.cpp
+@@ -31,6 +31,18 @@ static const vec2i SCROLL_DIRECTION[DIR_8_NONE + 1] = {
+   {0, 0},
+ };
+ 
++// With two fingers down the map follows the point between them, so a pinch zooms without sliding the map,
++// and moving both fingers together pans.
++static vec2i touch_drag_movement() {
++    const touch_t* first = touch_input().earliest();
++    const touch_t* last = touch_input().latest();
++    if (last->in_use) {
++        return {(first->frame_movement.x + last->frame_movement.x) / 2,
++          (first->frame_movement.y + last->frame_movement.y) / 2};
++    }
++    return first->frame_movement;
++}
++
+ scroll_t& scroll_state() {
+     return xvalue<scroll_t>::ref();
+ }
+@@ -205,9 +217,9 @@ bool scroll_t::set_speed_from_drag(bool keep_delta) {
+         delta_x = (int)std::lround(fx);
+         delta_y = (int)std::lround(fy);
+     } else {
+-        const touch_t* t = touch_input().earliest();
+-        delta_x = -t->frame_movement.x;
+-        delta_y = -t->frame_movement.y;
++        const vec2i movement = touch_drag_movement();
++        delta_x = -movement.x;
++        delta_y = -movement.y;
+     }
+     drag.delta.x += delta_x;
+     drag.delta.y += delta_y;
+@@ -235,10 +247,10 @@ bool scroll_t::drag_end() {
+     drag.apply_middle_mouse_pan_speed = false;
+ 
+     if (drag.is_touch && has_scrolled) {
+-        const touch_t* t = touch_input().earliest();
++        const vec2i movement = touch_drag_movement();
+         const double frames = drag.frame_ms / SPEED_FRAME_TIME_MS;
+-        speed_set_target(speed.x, -t->frame_movement.x / frames, SPEED_CHANGE_IMMEDIATE, 1);
+-        speed_set_target(speed.y, -t->frame_movement.y / frames, SPEED_CHANGE_IMMEDIATE, 1);
++        speed_set_target(speed.x, -movement.x / frames, SPEED_CHANGE_IMMEDIATE, 1);
++        speed_set_target(speed.y, -movement.y / frames, SPEED_CHANGE_IMMEDIATE, 1);
+     }
+     speed_set_target(speed.x, 0, config.drag_decay_time, 1);
+     speed_set_target(speed.y, 0, config.drag_decay_time, 1);
+diff --git a/src/widget/widget_city.cpp b/src/widget/widget_city.cpp
+index ec73873..29ba09a 100644
+--- a/src/widget/widget_city.cpp
++++ b/src/widget/widget_city.cpp
+@@ -1208,8 +1208,17 @@ void screen_city_t::handle_touch_scroll(const touch_t * t, bool fore_capture_inp
+ }
+ 
+ void screen_city_t::handle_touch_zoom(const touch_t* first, const touch_t* last) {
+-    if (first->not_click())
+-        camera_zoom().handle_touch(first, last, camera_zoom().get_percentage());
++    if (first->not_click()) {
++        zoom_t& zoom = camera_zoom();
++        const float before = zoom.touch.active ? zoom.touch.current_zoom : zoom.get_percentage();
++        zoom.handle_touch(first, last, zoom.get_percentage());
++        // Same limit as the mouse wheel: never zoom out past the edges of the map.
++        painter ctx = make_painter();
++        if (zoom.touch.active && !ctx.view->can_update(zoom.touch.current_zoom)) {
++            zoom.touch.current_zoom = before;
++        }
++    }
++
+ 
+     if (first->has_ended || last->has_ended)
+         camera_zoom().end_touch();

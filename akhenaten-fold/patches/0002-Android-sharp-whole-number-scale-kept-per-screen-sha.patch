@@ -1,0 +1,146 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 06:42:33 +0000
+Subject: [PATCH 2/6] Android: sharp whole-number scale, kept per screen shape
+
+The interface scale followed the screen density (about 2.6x on a Fold), which smooths every pixel. Take the largest whole-number scale that fits, unless it is much below the density, so pixels stay crisp and more of the city shows. A wide screen (a Fold's cover) and a near-square one (its inner screen) each keep their own scale, auto or picked in Display options, so folding and unfolding switch between them.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/platform/arguments.cpp | 19 ++++++++++++++++
+ src/platform/arguments.h   |  5 +++++
+ src/platform/screen.cpp    | 45 +++++++++++++++++++++++++++++---------
+ 3 files changed, 59 insertions(+), 10 deletions(-)
+
+diff --git a/src/platform/arguments.cpp b/src/platform/arguments.cpp
+index 0b510ee..b5ea4d5 100644
+--- a/src/platform/arguments.cpp
++++ b/src/platform/arguments.cpp
+@@ -442,6 +442,19 @@ void Arguments::set_display_scale_percentage(int value) {
+     args_["display_scale_percentage"] = bvariant(std::clamp(value, 50, 500));
+ }
+ 
++static pcstr display_scale_shape_key(bool square) {
++    return square ? "display_scale_square" : "display_scale_wide";
++}
++
++int Arguments::get_display_scale_for_shape(bool square) const {
++    const auto& scale = get_arg(display_scale_shape_key(square));
++    return scale.is_int32() ? scale.as_int32() : 0;
++}
++
++void Arguments::set_display_scale_for_shape(bool square, int value) {
++    args_[display_scale_shape_key(square)] = bvariant(value > 0 ? std::clamp(value, 50, 500) : 0);
++}
++
+ int Arguments::get_cursor_scale_percentage() const {
+     const auto& scale = get_arg("cursor_scale_percentage");
+     if (scale.is_int32()) {
+@@ -606,6 +619,10 @@ bool load(Arguments& arguments) {
+             arguments.set_display_scale_percentage(std::stoi(value));
+         } else if (key == "cursor_scale_percentage") {
+             arguments.set_cursor_scale_percentage(std::stoi(value));
++        } else if (key == "display_scale_square") {
++            arguments.set_display_scale_for_shape(true, std::stoi(value));
++        } else if (key == "display_scale_wide") {
++            arguments.set_display_scale_for_shape(false, std::stoi(value));
+         } else if (key == "window_width") {
+             auto v = arguments.get_window_size();
+             v.x = std::stoi(value);
+@@ -638,6 +655,8 @@ void store(Arguments const& arguments) {
+     }
+     output << "display_scale_percentage" << '=' << arguments.get_display_scale_percentage() << '\n';
+     output << "cursor_scale_percentage" << '=' << arguments.get_cursor_scale_percentage() << '\n';
++    output << "display_scale_square" << '=' << arguments.get_display_scale_for_shape(true) << '\n';
++    output << "display_scale_wide" << '=' << arguments.get_display_scale_for_shape(false) << '\n';
+     output << "window_width" << '=' << arguments.get_window_size().x << '\n';
+     output << "window_height" << '=' << arguments.get_window_size().y << '\n';
+     if (!arguments.get_custom_font().empty()) {
+diff --git a/src/platform/arguments.h b/src/platform/arguments.h
+index b367c0a..bc40f9b 100644
+--- a/src/platform/arguments.h
++++ b/src/platform/arguments.h
+@@ -69,6 +69,11 @@ public:
+     [[nodiscard]] int get_display_scale_percentage() const;
+     void set_display_scale_percentage(int value);
+ 
++    // Android: the interface scale picked for a wide screen (a Fold's cover) and for a near-square one (its inner
++    // screen). 0 means pick one from the screen.
++    [[nodiscard]] int get_display_scale_for_shape(bool square) const;
++    void set_display_scale_for_shape(bool square, int value);
++
+     [[nodiscard]] int get_cursor_scale_percentage() const;
+     void set_cursor_scale_percentage(int value);
+ 
+diff --git a/src/platform/screen.cpp b/src/platform/screen.cpp
+index 36ae762..567d6a2 100644
+--- a/src/platform/screen.cpp
++++ b/src/platform/screen.cpp
+@@ -37,6 +37,32 @@ static int get_max_scale_percentage(int pixel_width, int pixel_height) {
+     return SDL_min(width_scale_pct, height_scale_pct);
+ }
+ 
++// A Fold changes screen while the game runs: the cover screen is wide, the inner one is near square. Each shape
++// keeps its own interface scale, so folding or unfolding gives the scale that suits that screen.
++[[maybe_unused]] static bool android_is_square_screen(int pixel_width, int pixel_height) {
++    return pixel_width * 10 < pixel_height * 15 && pixel_height * 10 < pixel_width * 15;
++}
++
++[[maybe_unused]] static int android_max_fit_scale(int pixel_width, int pixel_height) {
++    constexpr int k_min_logical_w = 800;
++    constexpr int k_min_logical_h = 600;
++    return SDL_min(pixel_width * 100 / k_min_logical_w, pixel_height * 100 / k_min_logical_h);
++}
++
++// Whole-number scales draw each game pixel as a sharp square block; anything in between is smoothed and soft.
++// Take the largest whole step that fits, unless it is much smaller than the screen density asks for.
++[[maybe_unused]] static int android_auto_scale(int max_fit_scale) {
++    if constexpr (platform.is_android()) {
++        const int density_scale = (int)(android_get_screen_density() * 100.0f + 0.5f);
++        const int whole_scale = (max_fit_scale / 100) * 100;
++        if (whole_scale >= 100 && whole_scale * 4 >= density_scale * 3) {
++            return whole_scale;
++        }
++        return SDL_min(density_scale, max_fit_scale);
++    }
++    return max_fit_scale;
++}
++
+ void platform_screen_t::set_scale_percentage(int new_scale, int pixel_width, int pixel_height) {
+ #ifdef __vita__
+     scale_percentage = 100;
+@@ -181,18 +207,14 @@ void platform_screen_t::destroy() {
+ 
+ bool platform_screen_t::resize(int pixel_width, int pixel_height, int save) {
+     if constexpr (platform.is_android()) {
+-        constexpr int k_min_logical_w = 800;
+-        constexpr int k_min_logical_h = 600;
+-        const int max_fit_scale = SDL_min(pixel_width * 100 / k_min_logical_w, pixel_height * 100 / k_min_logical_h);
+-        int requested;
+-        if (g_args.has_arg("display_scale_percentage")) {
+-            requested = g_args.get_display_scale_percentage();
+-        } else {
+-            requested = (int)(android_get_screen_density() * 100.0f + 0.5f);
+-            g_args.set_display_scale_percentage(SDL_min(requested, max_fit_scale));
+-            requested = g_args.get_display_scale_percentage();
++        const int max_fit_scale = android_max_fit_scale(pixel_width, pixel_height);
++        const bool square = android_is_square_screen(pixel_width, pixel_height);
++        int requested = g_args.get_display_scale_for_shape(square);
++        if (requested <= 0) {
++            requested = android_auto_scale(max_fit_scale);
+         }
+         set_scale_percentage(SDL_min(requested, max_fit_scale), pixel_width, pixel_height);
++        g_args.set_display_scale_percentage(scale_percentage);
+     }
+ 
+     const vec2i base = render_base_size(pixel_width, pixel_height);
+@@ -282,6 +304,9 @@ int platform_screen_t::scale_display(int display_scale_percentage) {
+     SDL_GetWindowSize(as_sdl_window(window), &width, &height);
+ 
+     g_args.set_display_scale_percentage(display_scale_percentage);
++    if constexpr (platform.is_android()) {
++        g_args.set_display_scale_for_shape(android_is_square_screen(width, height), display_scale_percentage);
++    }
+ 
+     // Keep the OS window pixel size fixed; only the logical backbuffer changes.
+     ignore_size_changed = true;

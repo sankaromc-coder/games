@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 06:42:33 +0000
+Subject: [PATCH 1/6] Android: Akhenaten Fold app id, name and version
+
+Installs as com.umasankar.akhenaten ("Akhenaten Fold") beside the upstream app. The Fold build sets its own version with -PfoldVersionName and -PfoldVersionCode.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ android/akhenaten/build.gradle                    | 7 ++++---
+ android/akhenaten/src/main/res/values/strings.xml | 2 +-
+ 2 files changed, 5 insertions(+), 4 deletions(-)
+
+diff --git a/android/akhenaten/build.gradle b/android/akhenaten/build.gradle
+index 8313535..1becef8 100644
+--- a/android/akhenaten/build.gradle
++++ b/android/akhenaten/build.gradle
+@@ -560,12 +560,13 @@ android {
+     ndkVersion "27.2.12479018"
+ 
+     defaultConfig {
+-        applicationId "com.github.dalerank.akhenaten"
++        // Fold build: its own app id, so it installs beside the upstream Akhenaten instead of over it.
++        applicationId "com.umasankar.akhenaten"
+         minSdkVersion 21
+         targetSdkVersion 36
+ 
+-        versionName getVersion.versionName
+-        versionCode getVersion.versionCode
++        versionName project.findProperty('foldVersionName') ?: getVersion.versionName
++        versionCode project.hasProperty('foldVersionCode') ? project.property('foldVersionCode').toInteger() : getVersion.versionCode
+ 
+         externalNativeBuild {
+             cmake {
+diff --git a/android/akhenaten/src/main/res/values/strings.xml b/android/akhenaten/src/main/res/values/strings.xml
+index 720950c..3771bcf 100644
+--- a/android/akhenaten/src/main/res/values/strings.xml
++++ b/android/akhenaten/src/main/res/values/strings.xml
+@@ -1,6 +1,6 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+-    <string name="app_name">Akhenaten</string>
++    <string name="app_name">Akhenaten Fold</string>
+     <string name="directory_selector_instructions">"Warning! Akhenaten requires the original files from Pharaoh to run. Please follow these steps:\n\n1. Copy your entire Pharaoh folder to your Android device.\n\n2. Select that directory using the button below. This is also the directory where any saved games will be stored."</string>
+     <string name="directory_selector_button">Select directory</string>
+ </resources>
+\ No newline at end of file

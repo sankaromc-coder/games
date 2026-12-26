@@ -1,0 +1,69 @@
+# Akhenaten Fold
+
+[Akhenaten](https://github.com/dalerank/Akhenaten) runs the original **Pharaoh + Cleopatra** (Impressions Games,
+1999) on modern systems. This folder adds a small set of changes so it plays well on a foldable phone, above all the
+near-square inner screen of a Galaxy Fold.
+
+Nothing from Pharaoh is in here or in the APK. The game asks for your own copy (GOG or Steam, patched to 1.3 +
+Cleopatra) the first time it starts.
+
+## What is here
+
+- `UPSTREAM`: the Akhenaten commit these changes apply to.
+- `patches/`: the changes, one patch per change, applied in order with `git am`.
+- `VERSION`: the version of this Fold build.
+- `LICENSE.txt`: the GNU Affero General Public License v3, Akhenaten's licence, which covers these changes too.
+
+The workflow `.github/workflows/akhenaten-fold.yml` fetches Akhenaten at that commit, applies the patches and builds
+an arm64 APK signed with the games key.
+
+## The changes
+
+1. **Sharp picture, and a scale for each screen.** On Android the interface scale used to follow the screen density,
+   which drew the game at about 800×750 and smoothed every pixel. It now takes the largest whole-number scale that
+   fits (200% on a Fold's inner screen), so each game pixel is a crisp block and more of the city fits on screen.
+   The cover screen and the inner screen each keep their own scale. Folding or unfolding switches between them, and a
+   scale picked in Display options is kept for the screen it was picked on.
+2. **Easier taps.** The build Confirm and Cancel buttons answer to a touch a little outside them, and the nearer one
+   wins where they are close. A finger may wobble a little more before a tap counts as a drag.
+3. **Pinch zoom around your fingers.** The city zooms around the point between the two fingers, moving both fingers
+   pans, and a pinch settles at 100% when it ends near it (other levels show faint seams between tiles), or else on
+   the same steps as the mouse wheel.
+4. **Press and hold to see what something is.** Holding a finger still shows the tooltip above it, and lifting it then
+   presses nothing. A hold on the map no longer counts as a tap.
+5. **Touch toolbar.** Pause or Resume and Overlay (the Space key) sit in the bottom-left corner of the city, and
+   Rotate (the R key) joins them while you place a building. Game speed and map rotation were already on screen.
+
+The app is called **Akhenaten Fold** (`com.umasankar.akhenaten`), so it installs beside the original Akhenaten app.
+
+## Installing a test build
+
+1. Open the latest run of **Build Akhenaten Fold** on the repository's Actions page and download the
+   `Akhenaten-Fold-…-test` file at the bottom. It comes as a zip.
+2. Open the zip on the phone and install the APK inside. Android asks once to allow installing from the app you
+   opened it with.
+
+## Your Pharaoh files
+
+1. Install Pharaoh + Cleopatra from GOG or Steam on a computer. *Pharaoh: A New Era* is a different game and its
+   files don't work.
+2. Copy the whole installed Pharaoh folder to the phone, for example into `Download/Pharaoh`.
+3. Start Akhenaten Fold and choose that folder when it asks. Saved games are written into the same folder.
+
+## What to check on the phone
+
+- The picture is sharp on the inner screen, and the scale changes sensibly when you fold and unfold.
+- Pinch zoom holds the spot between your fingers and ends at 100%.
+- Holding a finger on a sidebar button shows its name, and lifting it builds nothing.
+- Pause, Overlay and Rotate work, and the paused banner says to tap Resume.
+
+## Moving to a newer Akhenaten
+
+Akhenaten changes almost daily. Put a newer commit in `UPSTREAM` and run the workflow. If a patch no longer applies,
+it has to be redone on top of the new code.
+
+## Licence and source
+
+Akhenaten is AGPL v3, and so is this build. Anyone you give the APK to must also be able to get its source: the
+Akhenaten commit in `UPSTREAM` plus the patches in this folder. All rights to Pharaoh, its art, sound and missions
+belong to their owners.

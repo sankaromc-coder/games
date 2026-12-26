@@ -1,0 +1,231 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 06:42:40 +0000
+Subject: [PATCH 6/6] Touch: toolbar for pause, overlay and rotate
+
+A touch screen has no P, Space or R key. Pause/Resume and Overlay sit at the bottom left of the city view, with Rotate while a building is being placed, drawn with the game's label buttons. A gesture that starts on them never reaches the map. The paused banner says to tap Resume instead of naming a key.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/scripts/localization_en.js |   3 +
+ src/scripts/ui_window_city.js  |   5 +-
+ src/widget/widget_city.cpp     |   3 +-
+ src/window/window_city.cpp     | 111 ++++++++++++++++++++++++++++++++-
+ src/window/window_city.h       |   3 +
+ 5 files changed, 121 insertions(+), 4 deletions(-)
+
+diff --git a/src/scripts/localization_en.js b/src/scripts/localization_en.js
+index 58c61f8..2cdcbef 100644
+--- a/src/scripts/localization_en.js
++++ b/src/scripts/localization_en.js
+@@ -22,6 +22,9 @@ localization_en = [
+   {key:"#TR_BUTTON_CANCEL", text:"Cancel"}
+   {key:"#TR_BUTTON_PAUSE", text:"Pause"}
+   {key:"#TR_BUTTON_RESUME", text:"Resume"}
++  {key:"#TR_GAME_PAUSED_TOUCH", text:"Game paused (tap Resume to continue)"}
++  {key:"#touch_toolbar_overlay", text:"Overlay"}
++  {key:"#touch_toolbar_rotate", text:"Rotate"}
+   {key:"#TR_GAME_PAUSED", text:"Game paused ('{0}' key continues)"}
+   {key:"#TR_BUTTON_RESET_DEFAULTS", text:"Reset defaults"}
+   {key:"#TR_BUTTON_CONFIGURE_HOTKEYS", text:"Configure hotkeys"}
+diff --git a/src/scripts/ui_window_city.js b/src/scripts/ui_window_city.js
+index 1316971..228548c 100644
+--- a/src/scripts/ui_window_city.js
++++ b/src/scripts/ui_window_city.js
+@@ -30,8 +30,11 @@ function window_city_draw_paused_panel(ev) {
+         key_name = __hotkey_key_display_name(m.alt_key, m.alt_modifiers)
+     }
+ 
++    // A touch screen has no pause key: the Resume button of the touch toolbar continues the game.
++    var touch = __platform_is_android() || __mouse.is_touch
++    var text = touch ? __loc("#TR_GAME_PAUSED_TOUCH") : _format(__loc("#TR_GAME_PAUSED"), key_name)
+     ui.panel({ x: x, y: y }, { x: 28, y: 3 }, UiFlags_PanelOuter)
+-    ui.label_ex(_format(__loc("#TR_GAME_PAUSED"), key_name), { x: x, y: 58 }, FONT_NORMAL_BLACK_ON_LIGHT, UiFlags_AlignCentered, panel_w)
++    ui.label_ex(text, { x: x, y: 58 }, FONT_NORMAL_BLACK_ON_LIGHT, UiFlags_AlignCentered, panel_w)
+ }
+ 
+ [es=(window_city, handle_top_menu)]
+diff --git a/src/widget/widget_city.cpp b/src/widget/widget_city.cpp
+index 29ba09a..ccd03e9 100644
+--- a/src/widget/widget_city.cpp
++++ b/src/widget/widget_city.cpp
+@@ -149,7 +149,7 @@ void screen_city_t::update_zoom_level(painter &ctx) {
+ 
+ tile2i screen_city_t::city_planner_cursor_tile_from_mouse() {
+     const vec2i m = input::mouse_pos();
+-    if (is_in_construction_buttons_region(m)) {
++    if (is_in_construction_buttons_region(m) || is_in_touch_toolbar_region(m)) {
+         return tile2i::invalid;
+     }
+     return update_city_view_coords(m);
+@@ -1219,7 +1219,6 @@ void screen_city_t::handle_touch_zoom(const touch_t* first, const touch_t* last)
+         }
+     }
+ 
+-
+     if (first->has_ended || last->has_ended)
+         camera_zoom().end_touch();
+ }
+diff --git a/src/window/window_city.cpp b/src/window/window_city.cpp
+index dc46567..bd162fa 100644
+--- a/src/window/window_city.cpp
++++ b/src/window/window_city.cpp
+@@ -14,6 +14,8 @@
+ #include "graphics/render_stats.h"
+ #include "graphics/painter.h"
+ #include "game/simulation_time.h"
++#include "game/game_pace.h"
++#include "game/localization.h"
+ #include "figure/formation.h"
+ #include "graphics/font.h"
+ #include "graphics/elements/lang_text.h"
+@@ -244,6 +246,112 @@ bool window_city::handle_construction_buttons() {
+     return true;
+ }
+ 
++// Touch toolbar: on a touch screen there is no P, Space or R key. Pause, the overlay toggle and (while placing
++// a building) Rotate sit in the bottom-left corner of the city view, drawn with the game's own label buttons.
++enum e_touch_toolbar_button { TOUCH_TOOLBAR_PAUSE, TOUCH_TOOLBAR_OVERLAY, TOUCH_TOOLBAR_ROTATE, TOUCH_TOOLBAR_COUNT };
++
++static constexpr int k_touch_toolbar_width = 96;
++static constexpr int k_touch_toolbar_gap = 8;
++static constexpr int k_touch_toolbar_padding = 10;
++static int touch_toolbar_pressed = -1;
++
++static bool touch_toolbar_visible() {
++    return (platform.is_android() || input::is_touch()) && window_is_city_view();
++}
++
++static int touch_toolbar_count() {
++    return city_planner().build_type ? TOUCH_TOOLBAR_COUNT : TOUCH_TOOLBAR_ROTATE;
++}
++
++static int touch_toolbar_height() {
++    const image_t* img = image_get(image_id_from_group(GROUP_PANEL_BUTTON));
++    return (img && img->height > 0) ? img->height : 20;
++}
++
++static vec2i touch_toolbar_button_pos(int i) {
++    const int h = touch_toolbar_height();
++    return {camera().offset.x + k_touch_toolbar_gap + i * (k_touch_toolbar_width + k_touch_toolbar_gap),
++      camera().offset.y + camera().size_pixels.y - h - k_touch_toolbar_gap};
++}
++
++static int touch_toolbar_button_at(vec2i pt) {
++    const vec2i size = {k_touch_toolbar_width, touch_toolbar_height()};
++    int best = -1;
++    int best_distance = k_touch_toolbar_padding + 1;
++    for (int i = 0; i < touch_toolbar_count(); i++) {
++        const vec2i d = distance_outside(pt, touch_toolbar_button_pos(i), size);
++        const int distance = std::max(d.x, d.y);
++        if (distance < best_distance) {
++            best_distance = distance;
++            best = i;
++        }
++    }
++    return best;
++}
++
++bool is_in_touch_toolbar_region(vec2i pt) {
++    return touch_toolbar_visible() && touch_toolbar_button_at(pt) >= 0;
++}
++
++static pcstr touch_toolbar_label(int i) {
++    switch (i) {
++    case TOUCH_TOOLBAR_PAUSE:
++        return localization().text_from_key(game_pace().paused ? "#TR_BUTTON_RESUME" : "#TR_BUTTON_PAUSE");
++    case TOUCH_TOOLBAR_OVERLAY:
++        return localization().text_from_key("#touch_toolbar_overlay");
++    default:
++        return localization().text_from_key("#touch_toolbar_rotate");
++    }
++}
++
++void window_city::draw_touch_toolbar() {
++    if (!touch_toolbar_visible()) {
++        return;
++    }
++
++    const vec2i size = {k_touch_toolbar_width, touch_toolbar_height()};
++    for (int i = 0; i < touch_toolbar_count(); i++) {
++        const int type = (touch_toolbar_pressed == i) ? 1 : 0;
++        ui::draw::large_label(touch_toolbar_label(i), touch_toolbar_button_pos(i), size, type, FONT_NORMAL_BLACK_ON_LIGHT);
++    }
++}
++
++bool window_city::handle_touch_toolbar() {
++    if (!touch_toolbar_visible()) {
++        touch_toolbar_pressed = -1;
++        return false;
++    }
++
++    const touch_t* t = touch_input().earliest_raw();
++    if (!t->in_use) {
++        touch_toolbar_pressed = -1;
++        return false;
++    }
++
++    // The whole gesture belongs to the toolbar only if it began on a button.
++    const int hit_start = touch_toolbar_button_at(t->start_point);
++    if (hit_start < 0) {
++        touch_toolbar_pressed = -1;
++        return false;
++    }
++
++    // Sliding off the button before lifting the finger cancels the tap, as on any phone button.
++    const bool still_on = touch_toolbar_button_at(t->current_point) == hit_start;
++    touch_toolbar_pressed = still_on ? hit_start : -1;
++
++    if (t->has_ended) {
++        touch_toolbar_pressed = -1;
++        if (still_on) {
++            switch (hit_start) {
++            case TOUCH_TOOLBAR_PAUSE: events::emit(event_toggle_pause{0}); break;
++            case TOUCH_TOOLBAR_OVERLAY: events::emit(event_toggle_overlay{0}); break;
++            case TOUCH_TOOLBAR_ROTATE: events::emit(event_rotate_building{0}); break;
++            }
++        }
++    }
++    return true;
++}
++
+ bool window_city_draw_construction_cost_and_size() {
+     if (!city_planner().in_progress) {
+         return false;
+@@ -314,6 +422,7 @@ void window_city::draw_foreground(UiFlags flags) {
+         draw_paused_panel();
+         window_city_draw_time_left_panel();
+         draw_construction_buttons();
++        draw_touch_toolbar();
+         figure_follow().draw_panel();
+     }
+ 
+@@ -367,7 +476,7 @@ void window_city::handle_input() {
+         ui::dispatch_autoconfig_es_event(this, "handle_top_menu", {});
+     }
+ 
+-    if (handle_construction_buttons()) {
++    if (handle_touch_toolbar() || handle_construction_buttons()) {
+         city_has_loaded = true;
+         return;
+     }
+diff --git a/src/window/window_city.h b/src/window/window_city.h
+index badf4ce..fe6ce25 100644
+--- a/src/window/window_city.h
++++ b/src/window/window_city.h
+@@ -27,12 +27,15 @@ private:
+     static int construction_button_at(vec2i pt);
+     static void draw_construction_buttons();
+     static bool handle_construction_buttons();
++    static void draw_touch_toolbar();
++    static bool handle_touch_toolbar();
+ };
+ 
+ extern bool city_has_loaded;
+ 
+ bool window_is_city_view();
+ bool is_in_construction_buttons_region(vec2i pt);
++bool is_in_touch_toolbar_region(vec2i pt);
+ 
+ void window_city_draw_all();
+ void window_city_draw_panels();

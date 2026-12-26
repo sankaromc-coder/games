@@ -1,0 +1,142 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 06:42:40 +0000
+Subject: [PATCH 5/6] Touch: press and hold shows what something is
+
+A finger held still for hold_time (450 ms) shows the tooltip, above the fingertip, whenever tooltips are on, and lifting it then presses nothing. Finger-up now records its time, so a long still press no longer counts as a tap.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/app/touch_module.cpp          |  4 ++++
+ src/graphics/elements/tooltip.cpp | 17 ++++++++++++++---
+ src/input/touch.cpp               |  9 ++++++++-
+ src/input/touch.h                 |  3 +++
+ src/scripts/scroll.js             |  1 +
+ 5 files changed, 30 insertions(+), 4 deletions(-)
+
+diff --git a/src/app/touch_module.cpp b/src/app/touch_module.cpp
+index 3d23b2c..f07928f 100644
+--- a/src/app/touch_module.cpp
++++ b/src/app/touch_module.cpp
+@@ -123,6 +123,10 @@ void touch_pointer_t::from_touch(touch_input_t& touch) {
+         ui::imgui_io_mouse_button(0, true, true);
+     }
+     if (first->has_ended) {
++        if (first->was_hold() && !last->in_use) {
++            // The finger was held to read what this is: let go somewhere nothing can be pressed.
++            ui::imgui_io_mouse_pos({-1, -1}, true);
++        }
+         ui::imgui_io_mouse_button(0, false, true);
+     }
+     if (last->has_started) {
+diff --git a/src/graphics/elements/tooltip.cpp b/src/graphics/elements/tooltip.cpp
+index 5f016e1..c4bc316 100644
+--- a/src/graphics/elements/tooltip.cpp
++++ b/src/graphics/elements/tooltip.cpp
+@@ -11,6 +11,7 @@
+ #include "io/gamefiles/lang.h"
+ 
+ #include "input/input.h"
++#include "input/touch.h"
+ 
+ #include <cstring>
+ 
+@@ -62,7 +63,11 @@ void tooltip_context::draw_tooltip() {
+     } else {
+         x = mpos.x - width - 20;
+     }
+-    if (mpos.y < screen_state().dialog_offset.y + 200) {
++    if (input::is_touch()) {
++        // Above the fingertip, where the hand does not cover it; below only if there is no room above.
++        const int gap = 40;
++        y = (mpos.y - gap - height >= 0) ? mpos.y - gap - height : mpos.y + gap;
++    } else if (mpos.y < screen_state().dialog_offset.y + 200) {
+         y = mpos.y + 40;
+     } else {
+         y = mpos.y - 62;
+@@ -79,12 +84,18 @@ bool tooltip_context::should_draw_tooltip() {
+         return false;
+     }
+ 
+-    if (!high_priority && game_features::gameopt_tooltips_mode.to_int() != e_tooltip_mode_full) {
++    // On a touch screen a press and hold is the only way to ask what something is, so it shows the tooltip
++    // whenever tooltips are on at all, once the finger has been still for the hold time.
++    const bool touch = input::is_touch();
++    const int mode = game_features::gameopt_tooltips_mode.to_int();
++    const bool mode_allows = touch ? (mode != 0) : (mode == e_tooltip_mode_full);
++    if (!high_priority && !mode_allows) {
+         reset_timer();
+         return false;
+     }
+ 
+-    if (time_get_millis() - last_update < TOOLTIP_DELAY_MILLIS) {
++    const time_millis delay = touch ? touch_config().hold_time : TOOLTIP_DELAY_MILLIS;
++    if (time_get_millis() - last_update < delay) {
+         return false;
+     }
+ 
+diff --git a/src/input/touch.cpp b/src/input/touch.cpp
+index 8ac3097..5b390de 100644
+--- a/src/input/touch.cpp
++++ b/src/input/touch.cpp
+@@ -7,7 +7,7 @@
+ static touch_config_t g_touch_config;
+ 
+ ANK_CONFIG_STRUCT(touch_config_t, click_time, not_moving_range, scroll_finger_radius, move_end_tolerance,
+-  stale_touch_time)
++  stale_touch_time, hold_time)
+ 
+ void ANK_REGISTER_CONFIG_ITERATOR(config_load_touch_config) {
+     g_config_arch.r("touch_config", g_touch_config);
+@@ -31,6 +31,11 @@ bool touch_t::not_click() const {
+            || (has_ended && (last_change_time - start_time) >= g_touch_config.click_time);
+ }
+ 
++bool touch_t::was_hold() const {
++    const time_millis until = has_ended ? last_change_time : time_get_millis();
++    return in_use && !has_moved && (until - start_time) >= g_touch_config.hold_time;
++}
++
+ bool touch_t::was_click() const {
+     return has_ended && !has_moved && (last_change_time - start_time) < g_touch_config.click_time;
+ }
+@@ -184,6 +189,8 @@ void touch_input_t::finger_up(int64_t finger_id, time_millis current_time) {
+     // This is needed because sometimes SDL waits for up to three frames to register the touch end
+     if (current_time - t.last_change_time < g_touch_config.move_end_tolerance)
+         t.frame_movement = t.last_movement;
++    // A finger held perfectly still sends no moves; without this its long press would still count as a tap.
++    t.last_change_time = current_time;
+ 
+     finger_ids[index] = 0;
+ }
+diff --git a/src/input/touch.h b/src/input/touch.h
+index 32023e2..dff88b2 100644
+--- a/src/input/touch.h
++++ b/src/input/touch.h
+@@ -16,6 +16,7 @@ struct touch_config_t {
+     int scroll_finger_radius = 25;
+     time_millis move_end_tolerance = 60;
+     time_millis stale_touch_time = 3000;
++    time_millis hold_time = 450;
+ };
+ 
+ const touch_config_t& touch_config();
+@@ -38,6 +39,8 @@ struct touch_t {
+     bool not_click() const;
+     bool was_click() const;
+     bool start_delayed() const;
++    // Pressed and held still: shows what is under the finger, and lifting it then presses nothing.
++    bool was_hold() const;
+ };
+ 
+ struct touch_input_t {
+diff --git a/src/scripts/scroll.js b/src/scripts/scroll.js
+index 10df83c..5674fd9 100644
+--- a/src/scripts/scroll.js
++++ b/src/scripts/scroll.js
+@@ -20,4 +20,5 @@ touch_config {
+     scroll_finger_radius: 25
+     move_end_tolerance: 60
+     stale_touch_time: 3000
++    hold_time: 450
+ }
