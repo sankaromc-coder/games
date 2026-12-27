@@ -18,3 +18,4 @@ rootProject.name = "games"
 
 include(":tonic")
 include(":twain")
+include(":monsoon")

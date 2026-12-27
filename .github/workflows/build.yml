@@ -7,7 +7,7 @@ on:
       app:
         description: "Which game to build"
         type: choice
-        options: [tonic, twain]
+        options: [tonic, twain, monsoon]
         default: twain
 
 permissions:
@@ -63,7 +63,7 @@ jobs:
           if $BT/aapt2 dump permissions $APK | grep -qE "suite.permission.DOOR|QUERY_ALL_PACKAGES|permission.CAMERA|permission.RECORD_AUDIO|LOCATION"; then echo "::error::$APP must not hold DOOR, QUERY_ALL_PACKAGES, CAMERA, RECORD_AUDIO or location"; exit 1; fi
           $BT/apksigner verify --print-certs $APK | grep -E "DN|SHA-256"
           V=$($BT/aapt2 dump badging $APK | grep -oP "versionName='\K[^']+")
-          case "$APP" in tonic) NAME=Tonic;; twain) NAME=Twain;; esac
+          case "$APP" in tonic) NAME=Tonic;; twain) NAME=Twain;; monsoon) NAME=Monsoon;; esac
           echo "V=$V" >> $GITHUB_ENV; echo "NAME=$NAME" >> $GITHUB_ENV
           cp $APK $NAME-$V.apk
 

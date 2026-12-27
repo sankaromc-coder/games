@@ -4,6 +4,10 @@ name: Check the games
 # releases go only through "Build a game".
 on:
   push:
+    # Monsoon has its own workflow (monsoon.yml)
+    paths-ignore:
+      - 'monsoon/**'
+      - '.github/workflows/monsoon.yml'
   workflow_dispatch:
 
 permissions:

@@ -9,3 +9,6 @@ local.properties
 keystore.properties
 *.jks
 KEYSTORE_BASE64.txt
+
+# art baking caches
+__pycache__/
