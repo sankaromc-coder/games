@@ -40,6 +40,12 @@ an arm64 APK signed with the games key.
    developer tools, Dear ImGui's link opener and SDL_mixer's music command are switched off on Android. The game
    asks for no storage permission: it reaches your Pharaoh folder only through the folder picker. Each build lists
    the native libraries it ships and any such imports left.
+7. **Drawing roads with a finger.** With Road, Wall, Canal, House plot or Clear land picked, one finger draws the
+   line and lifting it builds; a tap builds one tile; two fingers pan the map and build nothing. The map scrolls
+   only when the finger is within 48 px of the screen edge. Tapping the lit House, Road or Clear land button again
+   drops the tool, as do the cancel button at the top right and the Back gesture.
+8. **Save on leaving.** When monthly autosave is on and Ironwill is off, the city is saved to
+   `autosave_background` as the app leaves the screen, since Android can close a game in the background.
 
 The app is called **Akhenaten Fold** (`com.umasankar.akhenaten`), so it installs beside the original Akhenaten app.
 
@@ -63,6 +69,8 @@ The app is called **Akhenaten Fold** (`com.umasankar.akhenaten`), so it installs
 - Pinch zoom holds the spot between your fingers and ends at 100%.
 - Holding a finger on a sidebar button shows its name, and lifting it builds nothing.
 - Pause, Overlay and Rotate work, and the paused banner says to tap Resume.
+- A road follows one finger and is built on lifting; two fingers pan; tapping the lit Road button drops it.
+- After leaving the app mid-game, Load game lists `autosave_background`.
 
 ## Moving to a newer Akhenaten
 

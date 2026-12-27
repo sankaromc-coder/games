@@ -1,0 +1,77 @@
+From 25b8cd1e89c7c2039ae0d47bd3fa13323e7f0e94 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 27 Dec 2026 03:01:40 +0000
+Subject: [PATCH 12/13] Android: save the city when the app leaves the screen
+
+A phone can close a game in the background without warning. When monthly
+autosave is on, Ironwill is off and a city is open, the city is written to
+autosave_background as the app goes to the background.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/game/autosave_module.cpp | 38 ++++++++++++++++++++++++++++++++++++
+ 1 file changed, 38 insertions(+)
+
+diff --git a/src/game/autosave_module.cpp b/src/game/autosave_module.cpp
+index 6a8b609..5455087 100644
+--- a/src/game/autosave_module.cpp
++++ b/src/game/autosave_module.cpp
+@@ -9,6 +9,9 @@
+ #include "game/simulation_time.h"
+ #include "io/gamestate/boilerplate.h"
+ #include "io/file_types.h"
++#include "graphics/window.h"
++
++#include <SDL.h>
+ 
+ #include <filesystem>
+ 
+@@ -156,10 +159,45 @@ void autosave_module_t::on_advance_month() {
+     }
+ }
+ 
++// True while a city is open, also with an advisor or a dialog on top of it.
++[[maybe_unused]] static bool city_is_open() {
++    for (int depth = 0; depth < window_stack_capacity; ++depth) {
++        const xstring id = window_get_id_at_depth(depth);
++        if (id.empty()) {
++            return false;
++        }
++        if (id == "window_city") {
++            return true;
++        }
++    }
++    return false;
++}
++
++// A phone can close a game in the background without warning, so the city is saved as the app leaves the
++// screen (when autosave is on and Ironwill is off). SDL calls this on the game's own thread, between frames.
++[[maybe_unused]] static int SDLCALL autosave_on_background(void*, SDL_Event* event) {
++    if (event->type != SDL_APP_WILLENTERBACKGROUND) {
++        return 1;
++    }
++    if (!game_features::gameopt_monthly_autosave.to_bool() || game_features::gameopt_ironwill.to_bool()
++        || !city_is_open()) {
++        return 1;
++    }
++    bstring256 name("autosave_background.", file_types().saved_game_expanded.extension);
++    logs::info("Autosave: app going to the background, writing %s", name.c_str());
++    if (!GamestateIO::write_savegame(name)) {
++        logs::error("Autosave: write failed for %s", name.c_str());
++    }
++    return 1;
++}
++
+ void autosave_module_t::register_callbacks() {
+     events::subscribe_permanent([this](event_advance_month) {
+         on_advance_month();
+     });
++#if defined(__ANDROID__)
++    SDL_AddEventWatch(autosave_on_background, nullptr);
++#endif
+     logs::info("Autosave: module registered (monthly event)");
+ }
+ 
+-- 
+2.43.0
+

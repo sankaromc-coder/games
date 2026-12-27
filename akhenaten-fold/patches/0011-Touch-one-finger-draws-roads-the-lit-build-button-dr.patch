@@ -1,0 +1,219 @@
+From 00a2b0dceda53ae60ae41521323dddd4cc911c0e Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 27 Dec 2026 03:01:40 +0000
+Subject: [PATCH 11/13] Touch: one finger draws roads, the lit build button
+ drops the tool
+
+A road, wall, canal, house plot or clearing now follows one finger and is
+built when the finger lifts; a tap builds one tile. Two fingers pan the map
+and draw nothing. The map scrolls only within 48 px of the screen edge while
+a tool is held, so drawing near the middle no longer moves the map.
+
+Tapping the lit House, Road or Clear land button again drops the tool and
+brings back the plain pointer.
+
+The mouse events the touch layer copies from a finger no longer build the
+same line a second time.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/graphics/elements/ui_imgui.cpp |  5 +++
+ src/graphics/elements/ui_imgui.h   |  1 +
+ src/scripts/scroll.js              |  2 +-
+ src/scripts/ui_sidebar_window.js   | 22 ++++++++----
+ src/widget/widget_city.cpp         | 56 ++++++++++++++----------------
+ 5 files changed, 49 insertions(+), 37 deletions(-)
+
+diff --git a/src/graphics/elements/ui_imgui.cpp b/src/graphics/elements/ui_imgui.cpp
+index 4fe1b66..03c5ed7 100644
+--- a/src/graphics/elements/ui_imgui.cpp
++++ b/src/graphics/elements/ui_imgui.cpp
+@@ -957,6 +957,11 @@ namespace ui {
+         return g_ui_imgui.mouse_down();
+     }
+ 
++    bool imgui_mouse_from_touch() {
++        ImGuiIO* io = g_ui_imgui.io_for_event();
++        return io->MouseSource == ImGuiMouseSource_TouchScreen;
++    }
++
+     bool imgui_mouse_released() {
+         return g_ui_imgui.mouse_released();
+     }
+diff --git a/src/graphics/elements/ui_imgui.h b/src/graphics/elements/ui_imgui.h
+index a644324..99d18f7 100644
+--- a/src/graphics/elements/ui_imgui.h
++++ b/src/graphics/elements/ui_imgui.h
+@@ -66,6 +66,7 @@ namespace ui {
+     float imgui_mouse_wheel();
+     bool imgui_mouse_valid();
+     bool imgui_mouse_down();
++    bool imgui_mouse_from_touch();
+     uint32_t imgui_window_begin(const char* name, bool inputs);
+     uint32_t imgui_hud_window_begin(const char* name, bool inputs, vec2i pos, vec2i size);
+     bool imgui_world_item(const char* name);
+diff --git a/src/scripts/scroll.js b/src/scripts/scroll.js
+index 5674fd9..945f985 100644
+--- a/src/scripts/scroll.js
++++ b/src/scripts/scroll.js
+@@ -2,7 +2,7 @@ log_info("akhenaten: scroll_config started")
+ 
+ scroll_config {
+     mouse_border: 1
+-    touch_border: 100
++    touch_border: 48
+     drag_min_delta: 4
+     drag_decay_time: 350
+     regular_decay_time: 75
+diff --git a/src/scripts/ui_sidebar_window.js b/src/scripts/ui_sidebar_window.js
+index 041cdd7..54868d6 100644
+--- a/src/scripts/ui_sidebar_window.js
++++ b/src/scripts/ui_sidebar_window.js
+@@ -302,6 +302,16 @@ function window_city_show_problem_area() {
+     }
+ }
+ 
++// Tapping the highlighted House, Road or Clear land button again drops the tool and brings back the plain
++// pointer, as a right-click does. A touch screen has no right-click.
++function sidebar_window_toggle_tool(window, menu, pick) {
++    if (window && window.opened_menu == menu && city_planner.build_type != BUILDING_NONE) {
++        city_planner.construction_cancel()
++        return
++    }
++    pick()
++}
++
+ function window_build_menu_build_house() {
+     ui.sidebar_set_type(BUILDING_MENU_VACANT_HOUSE)
+     ui.window_build_menu_show(BUILDING_MENU_VACANT_HOUSE)
+@@ -365,17 +375,17 @@ function window_build_menu_build_security() {
+ // --- ES sidebar click handlers ---
+ [es=(sidebar_window_collapsed, build_house)]
+ function sidebar_window_collapsed_on_build_house(window) {
+-    window_build_menu_build_house()
++    sidebar_window_toggle_tool(window, BUILDING_MENU_VACANT_HOUSE, window_build_menu_build_house)
+ }
+ 
+ [es=(sidebar_window_collapsed, build_road)]
+ function sidebar_window_collapsed_on_build_road(window) {
+-    window_build_menu_build_road()
++    sidebar_window_toggle_tool(window, BUILDING_MENU_ROAD, window_build_menu_build_road)
+ }
+ 
+ [es=(sidebar_window_collapsed, clear_land)]
+ function sidebar_window_collapsed_on_clear_land(window) {
+-    window_build_menu_clear_land()
++    sidebar_window_toggle_tool(window, BUILDING_MENU_CLEAR_LAND, window_build_menu_clear_land)
+ }
+ 
+ [es=(sidebar_window_collapsed, build_food)]
+@@ -425,17 +435,17 @@ function sidebar_window_collapsed_on_build_security(window) {
+ 
+ [es=(sidebar_window_expanded, build_house)]
+ function sidebar_window_expanded_on_build_house(window) {
+-    window_build_menu_build_house()
++    sidebar_window_toggle_tool(window, BUILDING_MENU_VACANT_HOUSE, window_build_menu_build_house)
+ }
+ 
+ [es=(sidebar_window_expanded, build_road)]
+ function sidebar_window_expanded_on_build_road(window) {
+-    window_build_menu_build_road()
++    sidebar_window_toggle_tool(window, BUILDING_MENU_ROAD, window_build_menu_build_road)
+ }
+ 
+ [es=(sidebar_window_expanded, clear_land)]
+ function sidebar_window_expanded_on_clear_land(window) {
+-    window_build_menu_clear_land()
++    sidebar_window_toggle_tool(window, BUILDING_MENU_CLEAR_LAND, window_build_menu_clear_land)
+ }
+ 
+ [es=(sidebar_window_expanded, build_food)]
+diff --git a/src/widget/widget_city.cpp b/src/widget/widget_city.cpp
+index a45b0ef..6218cf6 100644
+--- a/src/widget/widget_city.cpp
++++ b/src/widget/widget_city.cpp
+@@ -2,6 +2,7 @@
+ #include "core/xvalue.h"
+ #include "widget/city/placement_preview.h"
+ #include "core/draw_phase.h"
++#include "graphics/elements/ui_imgui.h"
+ #include "graphics/elements/ui.h"
+ 
+ #include "graphics/image.h"
+@@ -1255,41 +1256,30 @@ void screen_city_t::handle_first_touch(tile2i tile) {
+ 
+     handle_touch_scroll(first, false);
+ 
++    // A line dragged off the map (onto the sidebar, say) is still built when the finger lifts, as with a mouse.
++    if (first->has_ended && city_planner().in_progress && city_planner().draggable()
++        && !input_coords_in_city(first->current_point.x, first->current_point.y)) {
++        build_end();
++        clear_current_tile();
++        return;
++    }
++
+     if (!input_coords_in_city(first->current_point.x, first->current_point.y) || type == BUILDING_NONE)
+         return;
+ 
+     if (city_planner().draggable()) {
+-        if (!city_planner().in_progress) {
+-            if (first->has_started) {
+-                city_planner().construction_start(tile);
+-                new_start_grid_offset = 0;
+-            }
+-        } else {
+-            if (first->has_started) {
+-                if (selected_tile.grid_offset() != tile.grid_offset()) {
+-                    new_start_grid_offset = tile.grid_offset();
+-                }
+-            }
+-            if (first->not_click() && new_start_grid_offset) {
+-                new_start_grid_offset = 0;
+-                selected_tile.set(0);
+-                city_planner().construction_cancel();
+-                city_planner().construction_start(tile);
+-            }
+-            build_move(tile);
+-            if (selected_tile.grid_offset() != tile.grid_offset())
+-                selected_tile.set(0);
+-
+-            if (first->has_ended) {
+-                if (selected_tile == tile) {
+-                    build_end();
+-                    clear_current_tile();
+-                    new_start_grid_offset = 0;
+-                } else {
+-                    selected_tile = tile;
+-                }
+-            }
++        // Roads, walls, canals, house plots and clearing work as with a mouse: the finger goes down where the
++        // line starts, the line follows it, and lifting the finger builds it. A tap builds one tile.
++        if (first->has_started && !city_planner().in_progress) {
++            city_planner().construction_start(tile);
+         }
++        build_move(tile);
++        if (first->has_ended && city_planner().in_progress) {
++            build_end();
++            clear_current_tile();
++            selected_tile.set(0);
++        }
++        new_start_grid_offset = 0;
+         return;
+     }
+ 
+@@ -1398,6 +1388,12 @@ void screen_city_t::handle_mouse() {
+     }
+ 
+     city_planner().draw_as_constructing = false;
++    // Lines drawn with a finger are built by handle_first_touch; the mouse events the touch layer copies from
++    // that finger arrive a frame later and would build the same line a second time.
++    if (city_planner().draggable() && ui::imgui_mouse_from_touch()) {
++        return;
++    }
++
+     if (input::pressed(mouse_button::left)) {
+         if (city_mode_select_at(current_tile)) {
+             return;
+-- 
+2.43.0
+

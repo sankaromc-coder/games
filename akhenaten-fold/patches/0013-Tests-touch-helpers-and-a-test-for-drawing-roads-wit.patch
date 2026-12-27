@@ -1,0 +1,207 @@
+From 5791e2a9f02f741d7c42e56cb5b417f4b5357596 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 27 Dec 2026 03:01:41 +0000
+Subject: [PATCH 13/13] Tests: touch helpers and a test for drawing roads with
+ a finger
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/js/test/js_test_runner.cpp |  31 ++++++++
+ tests/597_touch_build_road.js  | 136 +++++++++++++++++++++++++++++++++
+ 2 files changed, 167 insertions(+)
+ create mode 100644 tests/597_touch_build_road.js
+
+diff --git a/src/js/test/js_test_runner.cpp b/src/js/test/js_test_runner.cpp
+index 2119b55..4eaf968 100644
+--- a/src/js/test/js_test_runner.cpp
++++ b/src/js/test/js_test_runner.cpp
+@@ -19,6 +19,7 @@
+ #include "content/mods.h"
+ #include "app/app.h"
+ #include "platform/screen.h"
++#include "graphics/screen.h"
+ #include "core/bstring.h"
+ #include "core/buffer.h"
+ #include "core/crc32.h"
+@@ -285,6 +286,36 @@ void __test_mouse_up(int x, int y, bool right) {
+ }
+ ANK_FUNCTION_3(__test_mouse_up);
+ 
++// Synthetic fingers for touch tests: logical pixel coordinates, as SDL's normalised touch position.
++static void push_finger(Uint32 type, int finger, int x, int y) {
++    SDL_Event e{};
++    e.type = type;
++    e.tfinger.touchId = 1;
++    e.tfinger.fingerId = finger;
++    e.tfinger.x = (float)x / (float)SDL_max(1, screen_width());
++    e.tfinger.y = (float)y / (float)SDL_max(1, screen_height());
++    e.tfinger.pressure = 1.f;
++    SDL_PushEvent(&e);
++}
++
++void __test_touch_down(int finger, int x, int y) {
++    push_finger(SDL_FINGERDOWN, finger, x, y);
++    test_pump(1);
++}
++ANK_FUNCTION_3(__test_touch_down);
++
++void __test_touch_move(int finger, int x, int y) {
++    push_finger(SDL_FINGERMOTION, finger, x, y);
++    test_pump(1);
++}
++ANK_FUNCTION_3(__test_touch_move);
++
++void __test_touch_up(int finger, int x, int y) {
++    push_finger(SDL_FINGERUP, finger, x, y);
++    test_pump(2);
++}
++ANK_FUNCTION_3(__test_touch_up);
++
+ static vec2i __test_minimap_offset() {
+     return g_minimap_window.screen_offset;
+ }
+diff --git a/tests/597_touch_build_road.js b/tests/597_touch_build_road.js
+new file mode 100644
+index 0000000..1e5dd4e
+--- /dev/null
++++ b/tests/597_touch_build_road.js
+@@ -0,0 +1,136 @@
++// Touch with a build tool: one finger lays a road and lifting it builds; two fingers pan and build nothing;
++// tapping the highlighted Road button again drops the tool.
++// Markers:
++//   [test-marker] t597_drag_built
++//   [test-marker] t597_tap_built
++//   [test-marker] t597_two_fingers_pan
++//   [test-marker] t597_toggle_drops_tool
++
++var __t597_failed = false
++var __t597_done = {drag: false, tap: false, pan: false, toggle: false}
++
++function t597_fail(what) {
++    __log_info_native('[test-marker] t597_fail:' + what)
++    __t597_failed = true
++}
++
++function t597_cam() {
++    var p = __camera.camera_position
++    return p.x + ',' + p.y
++}
++
++function t597_is_road(pt) {
++    return __map_terrain_is(__screen_to_tile(__pixel_to_screentile(pt)), TERRAIN_ROAD)
++}
++
++function t597_drag(finger, a, b, hold_ms) {
++    __test_touch_down(finger, a.x, a.y)
++    if (hold_ms > 0) {
++        __test_sleep_ms(hold_ms)
++    }
++    var steps = 8
++    for (var i = 1; i <= steps; i++) {
++        __test_touch_move(finger, (a.x + (b.x - a.x) * i / steps) | 0, (a.y + (b.y - a.y) * i / steps) | 0)
++        __test_sleep_ms(16)
++    }
++    __test_touch_up(finger, b.x, b.y)
++    __test_sleep_ms(150)
++}
++
++function t597_run() {
++    if (!test_reload_city_session('data/default.map')) {
++        return t597_fail('load')
++    }
++    __test_set_treasury(100000)
++    __camera_rotate_north()
++    __test_pump_frames(10)
++    if (!test_planner_enter_build_mode(BUILDING_ROAD)) {
++        return t597_fail('road_mode')
++    }
++
++    var c = {x: __camera.offset.x + (__camera.size_pixels.x >> 1), y: __camera.offset.y + (__camera.size_pixels.y >> 1)}
++    var a = {x: c.x - 120, y: c.y}
++    var b = {x: c.x + 60, y: c.y}
++    var cam0 = t597_cam()
++
++    // One finger: the road follows it and is built when it lifts, and the map does not move.
++    t597_drag(1, a, b, 250)
++    if (city_planner.in_progress) {
++        return t597_fail('drag_still_planning')
++    }
++    if (t597_cam() != cam0) {
++        return t597_fail('drag_moved_map:' + cam0 + '->' + t597_cam())
++    }
++    if (!t597_is_road(a) || !t597_is_road(b)) {
++        return t597_fail('drag_no_road:' + t597_is_road(a) + ',' + t597_is_road(b))
++    }
++    if (city_planner.build_type != BUILDING_ROAD) {
++        return t597_fail('drag_lost_tool')
++    }
++    __log_marker('t597_drag_built')
++    __t597_done.drag = true
++
++    // A tap builds one tile.
++    var t = {x: c.x, y: c.y + 90}
++    if (t597_is_road(t)) {
++        return t597_fail('tap_tile_already_road')
++    }
++    __test_touch_down(1, t.x, t.y)
++    __test_sleep_ms(60)
++    __test_touch_up(1, t.x, t.y)
++    __test_sleep_ms(150)
++    if (city_planner.in_progress || !t597_is_road(t)) {
++        return t597_fail('tap:' + city_planner.in_progress + ',' + t597_is_road(t))
++    }
++    __log_marker('t597_tap_built')
++    __t597_done.tap = true
++
++    // Two fingers pan the map with the road tool picked, and build nothing.
++    var p1 = {x: c.x - 40, y: c.y - 120}
++    var p2 = {x: c.x + 40, y: c.y - 120}
++    var road_p1 = t597_is_road(p1)
++    var cam1 = t597_cam()
++    __test_touch_down(1, p1.x, p1.y)
++    __test_touch_down(2, p2.x, p2.y)
++    for (var i = 1; i <= 8; i++) {
++        __test_touch_move(1, p1.x, p1.y + i * 10)
++        __test_touch_move(2, p2.x, p2.y + i * 10)
++        __test_sleep_ms(16)
++    }
++    __test_touch_up(2, p2.x, p2.y + 80)
++    __test_touch_up(1, p1.x, p1.y + 80)
++    __test_sleep_ms(400)
++    if (t597_cam() == cam1) {
++        return t597_fail('two_fingers_no_pan')
++    }
++    if (city_planner.in_progress) {
++        return t597_fail('two_fingers_planning')
++    }
++    if (!road_p1 && t597_is_road(p1)) {
++        return t597_fail('two_fingers_built')
++    }
++    __log_marker('t597_two_fingers_pan')
++    __t597_done.pan = true
++
++    // The highlighted Road button, tapped again, drops the tool.
++    sidebar_window_toggle_tool({opened_menu: BUILDING_MENU_ROAD}, BUILDING_MENU_ROAD, window_build_menu_build_road)
++    __test_process_events()
++    if (city_planner.build_type != BUILDING_NONE) {
++        return t597_fail('toggle_kept_tool:' + city_planner.build_type)
++    }
++    __log_marker('t597_toggle_drops_tool')
++    __t597_done.toggle = true
++}
++
++function run_test() {
++    __log_info_native('[test:597] touch build road')
++    t597_run()
++    __test_signal_ready()
++}
++
++function check_valid() {
++    if (__t597_failed) {
++        return false
++    }
++    return __t597_done.drag && __t597_done.tap && __t597_done.pan && __t597_done.toggle
++}
+-- 
+2.43.0
+
