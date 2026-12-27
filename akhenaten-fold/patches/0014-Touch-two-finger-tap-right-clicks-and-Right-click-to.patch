@@ -1,0 +1,409 @@
+From 181848130fe11f70ba7e3e8fc61c13c12ae83721 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 27 Dec 2026 03:26:13 +0000
+Subject: [PATCH] Touch: two-finger tap right-clicks, and "Right-click to
+ continue" can be tapped
+
+A touch screen has no right button. A short tap with two fingers that hardly
+move now right-clicks where the first finger touched: it closes screens that
+ask for a right-click, and in the city it drops a picked build tool or opens
+the information for what is under it. A finger that was part of a two-finger
+touch lets go off any button, so it presses nothing.
+
+On touch, "Right-click to continue" and the same hint on other screens reads
+"Tap here to continue", and tapping that line right-clicks. The Android Back
+gesture keeps working as a right-click.
+
+The second finger no longer holds the right button down, which made a
+two-finger pan count as a right-click.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/app/touch_module.cpp              | 24 +++++---
+ src/graphics/elements/ui_elements.cpp | 54 ++++++++++++++++
+ src/input/touch.cpp                   | 53 ++++++++++++++++
+ src/input/touch.h                     | 22 +++++++
+ src/scripts/localization_en.js        |  1 +
+ tests/598_touch_right_click.js        | 88 +++++++++++++++++++++++++++
+ 6 files changed, 233 insertions(+), 9 deletions(-)
+ create mode 100644 tests/598_touch_right_click.js
+
+diff --git a/src/app/touch_module.cpp b/src/app/touch_module.cpp
+index f07928f..4ba282f 100644
+--- a/src/app/touch_module.cpp
++++ b/src/app/touch_module.cpp
+@@ -123,27 +123,33 @@ void touch_pointer_t::from_touch(touch_input_t& touch) {
+         ui::imgui_io_mouse_button(0, true, true);
+     }
+     if (first->has_ended) {
+-        if (first->was_hold() && !last->in_use) {
+-            // The finger was held to read what this is: let go somewhere nothing can be pressed.
++        // A finger held to read what something is, or one that was part of a two-finger touch (a pan, a pinch
++        // or a right-click), lets go somewhere nothing can be pressed.
++        if ((first->was_hold() && !last->in_use) || touch.gesture_fingers() >= 2) {
+             ui::imgui_io_mouse_pos({-1, -1}, true);
+         }
+         ui::imgui_io_mouse_button(0, false, true);
+     }
+-    if (last->has_started) {
+-        ui::imgui_io_mouse_button(1, true, true);
+-    }
+-    if (last->has_ended) {
+-        ui::imgui_io_mouse_button(1, false, true);
+-    }
+ }
+ 
+ void touch_pointer_t::frame(touch_input_t& touch) {
++    vec2i tap_point;
++    const bool two_finger_tap = touch.update_two_finger_tap(tap_point);
+     if (!touch.earliest()->in_use) {
+-        release_emulated_click();
++        const bool released = release_emulated_click();
+         if (finger_on_screen) {
+             ui::imgui_io_mouse_leave(true);
+             finger_on_screen = false;
+         }
++        // Right-click on touch: a two-finger tap, or a control drawn for touch that asks for one. It is
++        // pressed here, after the fingers have lifted, and let go on the next frame.
++        vec2i at;
++        const bool requested = touch.take_right_click_request(at);
++        if (!released && (two_finger_tap || requested)) {
++            ui::imgui_io_mouse_pos(two_finger_tap ? tap_point : at);
++            ui::imgui_io_mouse_button(1, true);
++            emulated_click = e_emulated_click::right;
++        }
+         return;
+     }
+ 
+diff --git a/src/graphics/elements/ui_elements.cpp b/src/graphics/elements/ui_elements.cpp
+index dff42b3..9f28ba3 100644
+--- a/src/graphics/elements/ui_elements.cpp
++++ b/src/graphics/elements/ui_elements.cpp
+@@ -30,6 +30,8 @@
+ #include "graphics/screen.h"
+ #include "window/message_dialog.h"
+ #include "graphics/elements/ui_imgui.h"
++#include "input/touch.h"
++#include "platform/platform.h"
+ 
+ #include <algorithm>
+ #include <optional>
+@@ -703,6 +705,41 @@ void ui::eresource_icon::load(archive arch, element* parent, items& elems) {
+     prop = arch.r_string("prop");
+ }
+ 
++// "Right-click to continue" and its kin, as the original screens write them.
++static bool is_right_click_hint(pcstr s) {
++    if (!s || !*s) {
++        return false;
++    }
++    static const int hints[][2] = {{13, 1}, {13, 3}, {31, 1}, {11, 6}};
++    for (const auto& h : hints) {
++        pcstr hint = ui::str(h[0], h[1]);
++        if (hint && *hint && !strcmp(hint, s)) {
++            return true;
++        }
++    }
++    pcstr difficulty = ui::str_from_key("#difficulty_right_click_to_continue");
++    return difficulty && *difficulty && !strcmp(difficulty, s);
++}
++
++static bool touch_controls_shown() {
++    return platform.is_android() || touch_input().touched_ever();
++}
++
++// A touch screen has no right button: "Right-click to continue" reads "Tap here to continue", and a tap on that
++// line right-clicks. Returns the text to draw.
++static pcstr touch_hint_caption(pcstr text, bool &tap_hint) {
++    tap_hint = touch_controls_shown() && is_right_click_hint(text);
++    return tap_hint ? ui::str_from_key("#touch_tap_to_continue") : text;
++}
++
++static void touch_hint_input(vec2i pos, int width) {
++    const vec2i hit_pos = pos + vec2i{0, -8};
++    const vec2i hit_size{width, 32};
++    if (ui::imgui_mouse_released() && ui::imgui_hovering_rect(hit_pos, hit_size)) {
++        touch_input().request_right_click(ui::imgui_mouse_pos());
++    }
++}
++
+ void ui::elabel::draw(UiFlags flags) {
+     const vec2i offset = ui_state().offset();
+     scr_pos = ui_state().offset() + pos;
+@@ -731,6 +768,8 @@ void ui::elabel::draw(UiFlags flags) {
+     }
+ 
+     pcstr caption = _text.c_str() ? _text.c_str() : "";
++    bool tap_hint = false;
++    caption = touch_hint_caption(caption, tap_hint);
+     bool truncated = false;
+     if (may_ellipsize && max_text_width > 0 && caption[0] && text_get_width(caption, _font) > max_text_width) {
+         _draw_caption = caption;
+@@ -749,6 +788,10 @@ void ui::elabel::draw(UiFlags flags) {
+         ui::draw::text(caption, text_pos, _font, box_width);
+     }
+ 
++    if (tap_hint) {
++        touch_hint_input(text_pos, box_width > 0 ? box_width : text_get_width(caption, _font));
++    }
++
+     xstring tip = _tooltip;
+     if (tip.empty() && truncated) {
+         tip = _text;
+@@ -1241,6 +1284,14 @@ void ui::etext::draw(UiFlags flags) {
+         _text = ui::sformat<1024>(&holder, dyn.to_str().c_str());
+     }
+ 
++    bool tap_hint = false;
++    const xstring own_text = _text;
++    pcstr hint_caption = touch_hint_caption(_text.c_str(), tap_hint);
++    if (tap_hint) {
++        _text = hint_caption;
++        touch_hint_input(scr_pos, size.x > 0 ? size.x : text_get_width(hint_caption, _font));
++    }
++
+     if (!!(_flags & UiFlags_LabelMultiline)) {
+         int boxw = _wrap > 0 ? _wrap : size.x;
+         if (boxw <= 0) {
+@@ -1310,6 +1361,9 @@ void ui::etext::draw(UiFlags flags) {
+         ui::draw::text_colored(_text.c_str(), scr_pos, _font, _color);
+     }
+ 
++    if (tap_hint) {
++        _text = own_text;
++    }
+     invoke_draw_callbacks(flags);
+ }
+ 
+diff --git a/src/input/touch.cpp b/src/input/touch.cpp
+index 5b390de..3f0bf63 100644
+--- a/src/input/touch.cpp
++++ b/src/input/touch.cpp
+@@ -2,6 +2,7 @@
+ #include "core/archive.h"
+ #include "core/xvalue.h"
+ 
++#include <algorithm>
+ #include <cstdlib>
+ 
+ static touch_config_t g_touch_config;
+@@ -153,6 +154,7 @@ void touch_input_t::finger_down(int64_t finger_id, vec2i start_coords, time_mill
+         return;
+ 
+     touch_t& t = finger[index];
++    ever_touched = true;
+     t.in_use = true;
+     t.has_started = true;
+     t.has_ended = false;
+@@ -195,11 +197,62 @@ void touch_input_t::finger_up(int64_t finger_id, time_millis current_time) {
+     finger_ids[index] = 0;
+ }
+ 
++bool touch_input_t::update_two_finger_tap(vec2i &point) {
++    // Fingers resting on glass wobble more than the click range allows, so a two-finger tap gets more room.
++    constexpr int tap_wobble = 24;
++    const time_millis now = time_get_millis();
++    int fingers_down = 0;
++    for (int i = 0; i < MAX_ACTIVE_TOUCHES; ++i) {
++        const touch_t& t = finger[i];
++        if (!t.in_use) {
++            continue;
++        }
++        ++fingers_down;
++        if (!gesture.active) {
++            gesture = {};
++            gesture.active = true;
++            gesture.start_time = t.start_time;
++            gesture.point = t.start_point;
++        }
++        if (abs(t.current_point.x - t.start_point.x) > tap_wobble || abs(t.current_point.y - t.start_point.y) > tap_wobble) {
++            gesture.spoiled = true;
++        }
++        const time_millis until = t.has_ended ? t.last_change_time : now;
++        if (until - gesture.start_time >= g_touch_config.hold_time) {
++            gesture.spoiled = true;
++        }
++    }
++
++    if (fingers_down > 0) {
++        gesture.max_fingers = std::max(gesture.max_fingers, fingers_down);
++        return false;
++    }
++    if (!gesture.active) {
++        return false;
++    }
++
++    const bool tap = gesture.max_fingers == 2 && !gesture.spoiled;
++    point = gesture.point;
++    gesture = {};
++    return tap;
++}
++
++bool touch_input_t::take_right_click_request(vec2i &at) {
++    if (!right_click_requested) {
++        return false;
++    }
++    right_click_requested = false;
++    at = right_click_request;
++    return true;
++}
++
+ void touch_input_t::clear_all() {
+     finger.fill({});
+     finger_ids.fill(0);
+     old_touch = {};
+     last_scroll_position = 0;
++    gesture = {};
++    right_click_requested = false;
+ }
+ 
+ void touch_input_t::reset(bool reset_old_touch) {
+diff --git a/src/input/touch.h b/src/input/touch.h
+index dff88b2..818bc47 100644
+--- a/src/input/touch.h
++++ b/src/input/touch.h
+@@ -63,6 +63,17 @@ struct touch_input_t {
+ 
+     bool any_went_up() const;
+ 
++    // A short tap with two fingers that hardly move is the touch screen's right-click. Call once a frame;
++    // true on the frame after both fingers have lifted, with the place the first finger touched.
++    bool update_two_finger_tap(vec2i &point);
++    // Fingers seen together so far in the touch now under way (0 when no finger is down).
++    int gesture_fingers() const { return gesture.active ? gesture.max_fingers : 0; }
++    // A control drawn for touch (such as "Tap here to continue") asks for a right-click once the finger lifts.
++    void request_right_click(vec2i at) { right_click_request = at; right_click_requested = true; }
++    bool take_right_click_request(vec2i &at);
++    // True once any finger has touched the screen, so touch-only controls stay hidden from mouse players.
++    bool touched_ever() const { return ever_touched; }
++
+     e_touch_mode get_mode() const { return mode; }
+     void set_mode(e_touch_mode m) { mode = m; }
+     void cycle_mode();
+@@ -74,6 +85,17 @@ private:
+     int last_scroll_position = 0;
+     e_touch_mode mode = e_touch_mode::original;
+ 
++    struct gesture_t {
++        bool active = false;
++        bool spoiled = false;
++        int max_fingers = 0;
++        time_millis start_time = 0;
++        vec2i point;
++    } gesture;
++    vec2i right_click_request;
++    bool right_click_requested = false;
++    bool ever_touched = false;
++
+     int index_of_finger(int64_t finger_id) const;
+     int unused_index() const;
+ };
+diff --git a/src/scripts/localization_en.js b/src/scripts/localization_en.js
+index 2cdcbef..082370a 100644
+--- a/src/scripts/localization_en.js
++++ b/src/scripts/localization_en.js
+@@ -23,6 +23,7 @@ localization_en = [
+   {key:"#TR_BUTTON_PAUSE", text:"Pause"}
+   {key:"#TR_BUTTON_RESUME", text:"Resume"}
+   {key:"#TR_GAME_PAUSED_TOUCH", text:"Game paused (tap Resume to continue)"}
++  {key:"#touch_tap_to_continue", text:"Tap here to continue"}
+   {key:"#touch_toolbar_overlay", text:"Overlay"}
+   {key:"#touch_toolbar_rotate", text:"Rotate"}
+   {key:"#TR_GAME_PAUSED", text:"Game paused ('{0}' key continues)"}
+diff --git a/tests/598_touch_right_click.js b/tests/598_touch_right_click.js
+new file mode 100644
+index 0000000..51f1a96
+--- /dev/null
++++ b/tests/598_touch_right_click.js
+@@ -0,0 +1,88 @@
++// Touch has no right button: a two-finger tap right-clicks, and "Right-click to continue" becomes a line to tap.
++// Markers:
++//   [test-marker] t598_two_finger_tap_drops_tool
++//   [test-marker] t598_two_finger_tap_goes_back
++//   [test-marker] t598_tap_hint_goes_back
++
++var __t598_failed = false
++var __t598_done = {drop: false, back: false, hint: false}
++
++function t598_fail(what) {
++    __log_info_native('[test-marker] t598_fail:' + what)
++    __t598_failed = true
++}
++
++function t598_two_finger_tap(x, y) {
++    __test_touch_down(1, x - 30, y)
++    __test_touch_down(2, x + 30, y)
++    __test_sleep_ms(80)
++    __test_touch_up(2, x + 30, y)
++    __test_touch_up(1, x - 30, y)
++    __test_sleep_ms(200)
++    __test_pump_frames(5)
++}
++
++function t598_show_records() {
++    window_show_by_id("window_main_menu")
++    __test_pump_frames(5)
++    window_show_by_id("records_window")
++    __test_pump_frames(5)
++    return __ui_window_is("records_window")
++}
++
++function t598_run() {
++    if (!test_reload_city_session('data/default.map')) {
++        return t598_fail('load')
++    }
++    __test_pump_frames(10)
++    if (!test_planner_enter_build_mode(BUILDING_ROAD)) {
++        return t598_fail('road_mode')
++    }
++    var c = {x: __camera.offset.x + (__camera.size_pixels.x >> 1), y: __camera.offset.y + (__camera.size_pixels.y >> 1)}
++    t598_two_finger_tap(c.x, c.y)
++    if (city_planner.build_type != BUILDING_NONE) {
++        return t598_fail('tool_kept:' + city_planner.build_type)
++    }
++    __log_marker('t598_two_finger_tap_drops_tool')
++    __t598_done.drop = true
++
++    if (!t598_show_records()) {
++        return t598_fail('records_not_shown')
++    }
++    t598_two_finger_tap(screen.width >> 1, screen.height >> 1)
++    if (__ui_window_is("records_window")) {
++        return t598_fail('two_finger_tap_stayed')
++    }
++    __log_marker('t598_two_finger_tap_goes_back')
++    __t598_done.back = true
++
++    if (!t598_show_records()) {
++        return t598_fail('records_not_shown_again')
++    }
++    // The hint sits 35 px above the bottom of the 640x480 records window.
++    var hx = screen.width >> 1
++    var hy = (screen.height >> 1) + 240 - 35 + 8
++    __test_touch_down(1, hx, hy)
++    __test_sleep_ms(60)
++    __test_touch_up(1, hx, hy)
++    __test_sleep_ms(200)
++    __test_pump_frames(5)
++    if (__ui_window_is("records_window")) {
++        return t598_fail('hint_tap_stayed')
++    }
++    __log_marker('t598_tap_hint_goes_back')
++    __t598_done.hint = true
++}
++
++function run_test() {
++    __log_info_native('[test:598] touch right-click')
++    t598_run()
++    __test_signal_ready()
++}
++
++function check_valid() {
++    if (__t598_failed) {
++        return false
++    }
++    return __t598_done.drop && __t598_done.back && __t598_done.hint
++}
+-- 
+2.43.0
+

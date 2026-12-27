@@ -46,6 +46,9 @@ an arm64 APK signed with the games key.
    drops the tool, as do the cancel button at the top right and the Back gesture.
 8. **Save on leaving.** When monthly autosave is on and Ironwill is off, the city is saved to
    `autosave_background` as the app leaves the screen, since Android can close a game in the background.
+9. **Right-click on touch.** A quick two-finger tap right-clicks: it closes screens that ask for a right-click, and
+   in the city drops a picked build tool or opens the information for what is under it. "Right-click to continue"
+   reads "Tap here to continue" and can be tapped. The Android Back gesture also right-clicks.
 
 The app is called **Akhenaten Fold** (`com.umasankar.akhenaten`), so it installs beside the original Akhenaten app.
 
@@ -71,6 +74,7 @@ The app is called **Akhenaten Fold** (`com.umasankar.akhenaten`), so it installs
 - Pause, Overlay and Rotate work, and the paused banner says to tap Resume.
 - A road follows one finger and is built on lifting; two fingers pan; tapping the lit Road button drops it.
 - After leaving the app mid-game, Load game lists `autosave_background`.
+- A two-finger tap closes the Victory screen and drops a picked build tool.
 
 ## Moving to a newer Akhenaten
 
