@@ -1,0 +1,176 @@
+From a88111698e7684c66642dbad0788acb8078406bb Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 29 Dec 2026 03:21:45 +0000
+Subject: [PATCH] Touch: road drawing works after a pan, from where the finger
+ lands
+
+After any two-finger pan or pinch the city kept treating the next
+one-finger touch as two fingers, so drawing a road moved the map instead.
+The two-finger state now ends when the last finger lifts.
+
+A finger put down on the map stops the glide left over from a fling, and a
+road starts on the tile where the finger landed, not where it had moved to
+by the time the touch was recognised.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/input/scroll.h            |  2 ++
+ src/widget/camera_scroll.cpp  |  1 +
+ src/widget/widget_city.cpp    | 22 +++++++++++++++-
+ tests/597_touch_build_road.js | 48 +++++++++++++++++++++++++++++++++--
+ 4 files changed, 70 insertions(+), 3 deletions(-)
+
+diff --git a/src/input/scroll.h b/src/input/scroll.h
+index 3a8c6bd..2a4d107 100644
+--- a/src/input/scroll.h
++++ b/src/input/scroll.h
+@@ -59,6 +59,8 @@ struct scroll_t {
+ 
+     void set_custom_margins(vec2i pos, vec2i size);
+     void restore_margins();
++    // A finger put down on the map stops the glide left over from a fling, as on any touch screen.
++    void stop_glide() { clear_speed(); }
+ 
+     void arrow(arrow_dir which, bool down);
+     void set_edge_input(bool enabled);
+diff --git a/src/widget/camera_scroll.cpp b/src/widget/camera_scroll.cpp
+index 0921942..bf29260 100644
+--- a/src/widget/camera_scroll.cpp
++++ b/src/widget/camera_scroll.cpp
+@@ -33,6 +33,7 @@ void camera_scroll_touch(const touch_t* t, bool placing, bool capture_input) {
+     if (placing) {
+         scroll_state().drag_end();
+         if (t->has_started) {
++            scroll_state().stop_glide();
+             scroll_state().set_custom_margins(camera().offset, camera().size_pixels);
+         }
+         if (t->has_ended) {
+diff --git a/src/widget/widget_city.cpp b/src/widget/widget_city.cpp
+index 6218cf6..51c19ae 100644
+--- a/src/widget/widget_city.cpp
++++ b/src/widget/widget_city.cpp
+@@ -1271,7 +1271,19 @@ void screen_city_t::handle_first_touch(tile2i tile) {
+         // Roads, walls, canals, house plots and clearing work as with a mouse: the finger goes down where the
+         // line starts, the line follows it, and lifting the finger builds it. A tap builds one tile.
+         if (first->has_started && !city_planner().in_progress) {
+-            city_planner().construction_start(tile);
++            // A finger counts as a touch only a moment after it lands, by when a quick drag has already moved:
++            // the line starts where the finger landed.
++            tile2i start = tile;
++            if (camera().contains_pixel(first->start_point)) {
++                const vec2i screen = camera().pixel_to_screentile(first->start_point);
++                if (screen.x != -1 && screen.y != -1) {
++                    const tile2i landed = camera().screen_to_tile(screen);
++                    if (landed.valid()) {
++                        start = landed;
++                    }
++                }
++            }
++            city_planner().construction_start(start);
+         }
+         build_move(tile);
+         if (first->has_ended && city_planner().in_progress) {
+@@ -1466,11 +1478,19 @@ void screen_city_t::handle_escape() {
+ }
+ 
+ void screen_city_t::handle_input() {
++    // A finger just put down is held back for a moment before it counts as a touch; the map stops gliding from an
++    // earlier fling as soon as it lands, so a road started there begins where the finger is.
++    if (touch_input().earliest_raw()->in_use && !touch_input().earliest()->in_use) {
++        scroll_state().stop_glide();
++    }
+     camera_scroll_update();
+ 
+     if (input::is_touch()) {
+         handle_touch();
+     } else {
++        // handle_touch() stops being called once the last finger lifts, so a pan or pinch ends here; otherwise the
++        // next one-finger drag would still count as two fingers and move the map instead of drawing.
++        g_multi_touch_gesture = false;
+         handle_mouse();
+     }
+ 
+diff --git a/tests/597_touch_build_road.js b/tests/597_touch_build_road.js
+index 1e5dd4e..32b9c4d 100644
+--- a/tests/597_touch_build_road.js
++++ b/tests/597_touch_build_road.js
+@@ -4,10 +4,11 @@
+ //   [test-marker] t597_drag_built
+ //   [test-marker] t597_tap_built
+ //   [test-marker] t597_two_fingers_pan
++//   [test-marker] t597_drag_after_pan
+ //   [test-marker] t597_toggle_drops_tool
+ 
+ var __t597_failed = false
+-var __t597_done = {drag: false, tap: false, pan: false, toggle: false}
++var __t597_done = {drag: false, tap: false, pan: false, after_pan: false, toggle: false}
+ 
+ function t597_fail(what) {
+     __log_info_native('[test-marker] t597_fail:' + what)
+@@ -23,6 +24,18 @@ function t597_is_road(pt) {
+     return __map_terrain_is(__screen_to_tile(__pixel_to_screentile(pt)), TERRAIN_ROAD)
+ }
+ 
++function t597_road_near(pt) {
++    var t = __screen_to_tile(__pixel_to_screentile(pt))
++    for (var dx = -1; dx <= 1; dx++) {
++        for (var dy = -1; dy <= 1; dy++) {
++            if (__map_terrain_is({x: t.x + dx, y: t.y + dy}, TERRAIN_ROAD)) {
++                return true
++            }
++        }
++    }
++    return false
++}
++
+ function t597_drag(finger, a, b, hold_ms) {
+     __test_touch_down(finger, a.x, a.y)
+     if (hold_ms > 0) {
+@@ -112,6 +125,37 @@ function t597_run() {
+     __log_marker('t597_two_fingers_pan')
+     __t597_done.pan = true
+ 
++    // After a pan, one finger draws again, also when it is held still for a moment first; twice in a row.
++    // The map may still be gliding from the pan: putting a finger down stops it.
++    __test_pump_frames(3)
++    var starts = [c.x - 140, c.x + 60]
++    for (var r = 0; r < starts.length; r++) {
++        var d1 = {x: starts[r], y: c.y + 160}
++        var d2 = {x: starts[r] + 120, y: c.y + 160}
++        var money_before = city.finance.treasury
++        __test_touch_down(1, d1.x, d1.y)
++        __test_pump_frames(2)
++        var cam2 = t597_cam()
++        __test_sleep_ms(r == 0 ? 600 : 100)
++        for (var i = 1; i <= 8; i++) {
++            __test_touch_move(1, (d1.x + (d2.x - d1.x) * i / 8) | 0, d1.y)
++            __test_sleep_ms(16)
++        }
++        __test_touch_up(1, d2.x, d2.y)
++        __test_sleep_ms(150)
++        if (t597_cam() != cam2) {
++            return t597_fail('after_pan_moved_map:' + r + ':' + cam2 + '->' + t597_cam())
++        }
++        // A road was paid for, and it reaches both ends (each checked on its tile or a neighbour, since the game and
++        // this test can round a pixel on a tile edge apart).
++        var spent = money_before - city.finance.treasury
++        if (spent < 15 || !t597_road_near(d1) || !t597_road_near(d2) || city_planner.in_progress) {
++            return t597_fail('after_pan_no_road:' + r + ':' + spent + ',' + t597_road_near(d1) + ',' + t597_road_near(d2))
++        }
++    }
++    __log_marker('t597_drag_after_pan')
++    __t597_done.after_pan = true
++
+     // The highlighted Road button, tapped again, drops the tool.
+     sidebar_window_toggle_tool({opened_menu: BUILDING_MENU_ROAD}, BUILDING_MENU_ROAD, window_build_menu_build_road)
+     __test_process_events()
+@@ -132,5 +176,5 @@ function check_valid() {
+     if (__t597_failed) {
+         return false
+     }
+-    return __t597_done.drag && __t597_done.tap && __t597_done.pan && __t597_done.toggle
++    return __t597_done.drag && __t597_done.tap && __t597_done.pan && __t597_done.after_pan && __t597_done.toggle
+ }
+-- 
+2.43.0
+

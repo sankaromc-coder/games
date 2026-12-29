@@ -43,7 +43,8 @@ an arm64 APK signed with the games key.
 7. **Drawing roads with a finger.** With Road, Wall, Canal, House plot or Clear land picked, one finger draws the
    line and lifting it builds; a tap builds one tile; two fingers pan the map and build nothing. The map scrolls
    only when the finger is within 48 px of the screen edge. Tapping the lit House, Road or Clear land button again
-   drops the tool, as do the cancel button at the top right and the Back gesture.
+   drops the tool, as do the cancel button at the top right and the Back gesture. Drawing works the same after a
+   pan or pinch, a finger put down stops the map gliding, and the road starts where the finger landed.
 8. **Save on leaving.** When monthly autosave is on and Ironwill is off, the city is saved to
    `autosave_background` as the app leaves the screen, since Android can close a game in the background.
 9. **Right-click on touch.** A quick two-finger tap right-clicks: it closes screens that ask for a right-click, and
@@ -72,7 +73,8 @@ The app is called **Akhenaten Fold** (`com.umasankar.akhenaten`), so it installs
 - Pinch zoom holds the spot between your fingers and ends at 100%.
 - Holding a finger on a sidebar button shows its name, and lifting it builds nothing.
 - Pause, Overlay and Rotate work, and the paused banner says to tap Resume.
-- A road follows one finger and is built on lifting; two fingers pan; tapping the lit Road button drops it.
+- A road follows one finger and is built on lifting, also after panning; two fingers pan; tapping the lit Road
+  button drops it.
 - After leaving the app mid-game, Load game lists `autosave_background`.
 - A two-finger tap closes the Victory screen and drops a picked build tool.
 
