@@ -1,0 +1,337 @@
+From 12c3ffdbbe31f6ab27da76fa45652a6e542557fe Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 29 Dec 2026 08:01:16 +0000
+Subject: [PATCH] Touch: put a picked building down with Stop building or its
+ lit button
+
+Tapping the lit build button again never put the tool down on a real tap:
+the check read a field the click event does not carry, and only House,
+Road and Clear land had it. All twelve sidebar build buttons now put down
+a building picked from them when tapped again.
+
+While a building is picked, the touch toolbar shows Stop building beside
+Pause and Overlay, so taps on the city open what is there again instead
+of building or clearing. Toolbar buttons widen to fit their labels.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/scripts/localization_en.js   |  1 +
+ src/scripts/ui_sidebar_window.js | 46 +++++++++++++++++---------------
+ src/window/window_city.cpp       | 40 ++++++++++++++++++++++-----
+ tests/597_touch_build_road.js    |  7 ++++-
+ tests/598_touch_right_click.js   | 23 ++++++++++++++--
+ 5 files changed, 87 insertions(+), 30 deletions(-)
+
+diff --git a/src/scripts/localization_en.js b/src/scripts/localization_en.js
+index 082370a..3c64550 100644
+--- a/src/scripts/localization_en.js
++++ b/src/scripts/localization_en.js
+@@ -26,6 +26,7 @@ localization_en = [
+   {key:"#touch_tap_to_continue", text:"Tap here to continue"}
+   {key:"#touch_toolbar_overlay", text:"Overlay"}
+   {key:"#touch_toolbar_rotate", text:"Rotate"}
++  {key:"#touch_toolbar_stop", text:"Stop building"}
+   {key:"#TR_GAME_PAUSED", text:"Game paused ('{0}' key continues)"}
+   {key:"#TR_BUTTON_RESET_DEFAULTS", text:"Reset defaults"}
+   {key:"#TR_BUTTON_CONFIGURE_HOTKEYS", text:"Configure hotkeys"}
+diff --git a/src/scripts/ui_sidebar_window.js b/src/scripts/ui_sidebar_window.js
+index 54868d6..74fc69e 100644
+--- a/src/scripts/ui_sidebar_window.js
++++ b/src/scripts/ui_sidebar_window.js
+@@ -302,11 +302,15 @@ function window_city_show_problem_area() {
+     }
+ }
+ 
+-// Tapping the highlighted House, Road or Clear land button again drops the tool and brings back the plain
+-// pointer, as a right-click does. A touch screen has no right-click.
++// Tapping the highlighted build button again, while holding a building from it, puts the tool down and brings back
++// the plain pointer, as a right-click does. A touch screen has no right-click.
+ function sidebar_window_toggle_tool(window, menu, pick) {
+-    if (window && window.opened_menu == menu && city_planner.build_type != BUILDING_NONE) {
++    if (city_planner.build_type != BUILDING_NONE && build_menu_widget.selected_submenu == menu) {
+         city_planner.construction_cancel()
++        if (city_planner.build_type != BUILDING_NONE) {
++            // The first cancel only drops a road or wall being drawn; the second puts the tool down.
++            city_planner.construction_cancel()
++        }
+         return
+     }
+     pick()
+@@ -390,47 +394,47 @@ function sidebar_window_collapsed_on_clear_land(window) {
+ 
+ [es=(sidebar_window_collapsed, build_food)]
+ function sidebar_window_collapsed_on_build_food(window) {
+-    window_build_menu_build_food()
++    sidebar_window_toggle_tool(window, BUILDING_MENU_FOOD, window_build_menu_build_food)
+ }
+ 
+ [es=(sidebar_window_collapsed, build_industry)]
+ function sidebar_window_collapsed_on_build_industry(window) {
+-    window_build_menu_build_industry()
++    sidebar_window_toggle_tool(window, BUILDING_MENU_INDUSTRY, window_build_menu_build_industry)
+ }
+ 
+ [es=(sidebar_window_collapsed, build_distribution)]
+ function sidebar_window_collapsed_on_build_distribution(window) {
+-    window_build_menu_build_distribution()
++    sidebar_window_toggle_tool(window, BUILDING_MENU_DISTRIBUTION, window_build_menu_build_distribution)
+ }
+ 
+ [es=(sidebar_window_collapsed, build_entertainment)]
+ function sidebar_window_collapsed_on_build_entertainment(window) {
+-    window_build_menu_build_entertainment()
++    sidebar_window_toggle_tool(window, BUILDING_MENU_ENTERTAINMENT, window_build_menu_build_entertainment)
+ }
+ 
+ [es=(sidebar_window_collapsed, build_religion)]
+ function sidebar_window_collapsed_on_build_religion(window) {
+-    window_build_menu_build_religion()
++    sidebar_window_toggle_tool(window, BUILDING_MENU_RELIGION, window_build_menu_build_religion)
+ }
+ 
+ [es=(sidebar_window_collapsed, build_education)]
+ function sidebar_window_collapsed_on_build_education(window) {
+-    window_build_menu_build_education()
++    sidebar_window_toggle_tool(window, BUILDING_MENU_EDUCATION, window_build_menu_build_education)
+ }
+ 
+ [es=(sidebar_window_collapsed, build_health)]
+ function sidebar_window_collapsed_on_build_health(window) {
+-    window_build_menu_build_health()
++    sidebar_window_toggle_tool(window, BUILDING_MENU_HEALTH, window_build_menu_build_health)
+ }
+ 
+ [es=(sidebar_window_collapsed, build_admin)]
+ function sidebar_window_collapsed_on_build_admin(window) {
+-    window_build_menu_build_admin()
++    sidebar_window_toggle_tool(window, BUILDING_MENU_ADMINISTRATION, window_build_menu_build_admin)
+ }
+ 
+ [es=(sidebar_window_collapsed, build_security)]
+ function sidebar_window_collapsed_on_build_security(window) {
+-    window_build_menu_build_security()
++    sidebar_window_toggle_tool(window, BUILDING_MENU_SECURITY, window_build_menu_build_security)
+ }
+ 
+ [es=(sidebar_window_expanded, build_house)]
+@@ -450,47 +454,47 @@ function sidebar_window_expanded_on_clear_land(window) {
+ 
+ [es=(sidebar_window_expanded, build_food)]
+ function sidebar_window_expanded_on_build_food(window) {
+-    window_build_menu_build_food()
++    sidebar_window_toggle_tool(window, BUILDING_MENU_FOOD, window_build_menu_build_food)
+ }
+ 
+ [es=(sidebar_window_expanded, build_industry)]
+ function sidebar_window_expanded_on_build_industry(window) {
+-    window_build_menu_build_industry()
++    sidebar_window_toggle_tool(window, BUILDING_MENU_INDUSTRY, window_build_menu_build_industry)
+ }
+ 
+ [es=(sidebar_window_expanded, build_distribution)]
+ function sidebar_window_expanded_on_build_distribution(window) {
+-    window_build_menu_build_distribution()
++    sidebar_window_toggle_tool(window, BUILDING_MENU_DISTRIBUTION, window_build_menu_build_distribution)
+ }
+ 
+ [es=(sidebar_window_expanded, build_entertainment)]
+ function sidebar_window_expanded_on_build_entertainment(window) {
+-    window_build_menu_build_entertainment()
++    sidebar_window_toggle_tool(window, BUILDING_MENU_ENTERTAINMENT, window_build_menu_build_entertainment)
+ }
+ 
+ [es=(sidebar_window_expanded, build_religion)]
+ function sidebar_window_expanded_on_build_religion(window) {
+-    window_build_menu_build_religion()
++    sidebar_window_toggle_tool(window, BUILDING_MENU_RELIGION, window_build_menu_build_religion)
+ }
+ 
+ [es=(sidebar_window_expanded, build_education)]
+ function sidebar_window_expanded_on_build_education(window) {
+-    window_build_menu_build_education()
++    sidebar_window_toggle_tool(window, BUILDING_MENU_EDUCATION, window_build_menu_build_education)
+ }
+ 
+ [es=(sidebar_window_expanded, build_health)]
+ function sidebar_window_expanded_on_build_health(window) {
+-    window_build_menu_build_health()
++    sidebar_window_toggle_tool(window, BUILDING_MENU_HEALTH, window_build_menu_build_health)
+ }
+ 
+ [es=(sidebar_window_expanded, build_admin)]
+ function sidebar_window_expanded_on_build_admin(window) {
+-    window_build_menu_build_admin()
++    sidebar_window_toggle_tool(window, BUILDING_MENU_ADMINISTRATION, window_build_menu_build_admin)
+ }
+ 
+ [es=(sidebar_window_expanded, build_security)]
+ function sidebar_window_expanded_on_build_security(window) {
+-    window_build_menu_build_security()
++    sidebar_window_toggle_tool(window, BUILDING_MENU_SECURITY, window_build_menu_build_security)
+ }
+ 
+ [es=(sidebar_window_expanded, toggle_flat)]
+diff --git a/src/window/window_city.cpp b/src/window/window_city.cpp
+index bd162fa..e6056c1 100644
+--- a/src/window/window_city.cpp
++++ b/src/window/window_city.cpp
+@@ -248,7 +248,14 @@ bool window_city::handle_construction_buttons() {
+ 
+ // Touch toolbar: on a touch screen there is no P, Space or R key. Pause, the overlay toggle and (while placing
+ // a building) Rotate sit in the bottom-left corner of the city view, drawn with the game's own label buttons.
+-enum e_touch_toolbar_button { TOUCH_TOOLBAR_PAUSE, TOUCH_TOOLBAR_OVERLAY, TOUCH_TOOLBAR_ROTATE, TOUCH_TOOLBAR_COUNT };
++// Stop building and Rotate show only while a building is picked.
++enum e_touch_toolbar_button {
++    TOUCH_TOOLBAR_PAUSE,
++    TOUCH_TOOLBAR_OVERLAY,
++    TOUCH_TOOLBAR_STOP,
++    TOUCH_TOOLBAR_ROTATE,
++    TOUCH_TOOLBAR_COUNT
++};
+ 
+ static constexpr int k_touch_toolbar_width = 96;
+ static constexpr int k_touch_toolbar_gap = 8;
+@@ -260,7 +267,7 @@ static bool touch_toolbar_visible() {
+ }
+ 
+ static int touch_toolbar_count() {
+-    return city_planner().build_type ? TOUCH_TOOLBAR_COUNT : TOUCH_TOOLBAR_ROTATE;
++    return city_planner().build_type ? TOUCH_TOOLBAR_COUNT : TOUCH_TOOLBAR_STOP;
+ }
+ 
+ static int touch_toolbar_height() {
+@@ -268,17 +275,29 @@ static int touch_toolbar_height() {
+     return (img && img->height > 0) ? img->height : 20;
+ }
+ 
++static pcstr touch_toolbar_label(int i);
++
++// At least k_touch_toolbar_width, wider when a label (in any language) needs it.
++static int touch_toolbar_button_width(int i) {
++    // Labels are drawn on 16 px panel blocks.
++    const int needed = text_get_width(touch_toolbar_label(i), FONT_NORMAL_BLACK_ON_LIGHT) + 24;
++    return std::max(k_touch_toolbar_width, (needed + 15) / 16 * 16);
++}
++
+ static vec2i touch_toolbar_button_pos(int i) {
+     const int h = touch_toolbar_height();
+-    return {camera().offset.x + k_touch_toolbar_gap + i * (k_touch_toolbar_width + k_touch_toolbar_gap),
+-      camera().offset.y + camera().size_pixels.y - h - k_touch_toolbar_gap};
++    int x = camera().offset.x + k_touch_toolbar_gap;
++    for (int j = 0; j < i; ++j) {
++        x += touch_toolbar_button_width(j) + k_touch_toolbar_gap;
++    }
++    return {x, camera().offset.y + camera().size_pixels.y - h - k_touch_toolbar_gap};
+ }
+ 
+ static int touch_toolbar_button_at(vec2i pt) {
+-    const vec2i size = {k_touch_toolbar_width, touch_toolbar_height()};
+     int best = -1;
+     int best_distance = k_touch_toolbar_padding + 1;
+     for (int i = 0; i < touch_toolbar_count(); i++) {
++        const vec2i size = {touch_toolbar_button_width(i), touch_toolbar_height()};
+         const vec2i d = distance_outside(pt, touch_toolbar_button_pos(i), size);
+         const int distance = std::max(d.x, d.y);
+         if (distance < best_distance) {
+@@ -299,6 +318,8 @@ static pcstr touch_toolbar_label(int i) {
+         return localization().text_from_key(game_pace().paused ? "#TR_BUTTON_RESUME" : "#TR_BUTTON_PAUSE");
+     case TOUCH_TOOLBAR_OVERLAY:
+         return localization().text_from_key("#touch_toolbar_overlay");
++    case TOUCH_TOOLBAR_STOP:
++        return localization().text_from_key("#touch_toolbar_stop");
+     default:
+         return localization().text_from_key("#touch_toolbar_rotate");
+     }
+@@ -309,8 +330,8 @@ void window_city::draw_touch_toolbar() {
+         return;
+     }
+ 
+-    const vec2i size = {k_touch_toolbar_width, touch_toolbar_height()};
+     for (int i = 0; i < touch_toolbar_count(); i++) {
++        const vec2i size = {touch_toolbar_button_width(i), touch_toolbar_height()};
+         const int type = (touch_toolbar_pressed == i) ? 1 : 0;
+         ui::draw::large_label(touch_toolbar_label(i), touch_toolbar_button_pos(i), size, type, FONT_NORMAL_BLACK_ON_LIGHT);
+     }
+@@ -345,6 +366,13 @@ bool window_city::handle_touch_toolbar() {
+             switch (hit_start) {
+             case TOUCH_TOOLBAR_PAUSE: events::emit(event_toggle_pause{0}); break;
+             case TOUCH_TOOLBAR_OVERLAY: events::emit(event_toggle_overlay{0}); break;
++            case TOUCH_TOOLBAR_STOP:
++                // Puts the picked building down, so taps on the city open what is there, as a right-click does.
++                // The first cancel only drops a road or wall being drawn.
++                for (int tries = 0; tries < 2 && city_planner().build_type; ++tries) {
++                    city_planner().construction_cancel();
++                }
++                break;
+             case TOUCH_TOOLBAR_ROTATE: events::emit(event_rotate_building{0}); break;
+             }
+         }
+diff --git a/tests/597_touch_build_road.js b/tests/597_touch_build_road.js
+index 32b9c4d..63625dc 100644
+--- a/tests/597_touch_build_road.js
++++ b/tests/597_touch_build_road.js
+@@ -157,7 +157,12 @@ function t597_run() {
+     __t597_done.after_pan = true
+ 
+     // The highlighted Road button, tapped again, drops the tool.
+-    sidebar_window_toggle_tool({opened_menu: BUILDING_MENU_ROAD}, BUILDING_MENU_ROAD, window_build_menu_build_road)
++    window_build_menu_build_road()
++    __test_process_events()
++    if (city_planner.build_type != BUILDING_ROAD) {
++        return t597_fail('road_button_no_tool:' + city_planner.build_type)
++    }
++    sidebar_window_toggle_tool(null, BUILDING_MENU_ROAD, window_build_menu_build_road)
+     __test_process_events()
+     if (city_planner.build_type != BUILDING_NONE) {
+         return t597_fail('toggle_kept_tool:' + city_planner.build_type)
+diff --git a/tests/598_touch_right_click.js b/tests/598_touch_right_click.js
+index 51f1a96..4c4afb7 100644
+--- a/tests/598_touch_right_click.js
++++ b/tests/598_touch_right_click.js
+@@ -3,9 +3,10 @@
+ //   [test-marker] t598_two_finger_tap_drops_tool
+ //   [test-marker] t598_two_finger_tap_goes_back
+ //   [test-marker] t598_tap_hint_goes_back
++//   [test-marker] t598_stop_building_button
+ 
+ var __t598_failed = false
+-var __t598_done = {drop: false, back: false, hint: false}
++var __t598_done = {drop: false, back: false, hint: false, stop: false}
+ 
+ function t598_fail(what) {
+     __log_info_native('[test-marker] t598_fail:' + what)
+@@ -46,6 +47,24 @@ function t598_run() {
+     __log_marker('t598_two_finger_tap_drops_tool')
+     __t598_done.drop = true
+ 
++    // The touch toolbar's Stop building button (third, after Pause and Overlay) puts a picked building down.
++    if (!test_planner_enter_build_mode(BUILDING_ROAD)) {
++        return t598_fail('road_mode_again')
++    }
++    __test_pump_frames(3)
++    var sx = __camera.offset.x + 8 + 2 * (96 + 8) + 48
++    var sy = __camera.offset.y + __camera.size_pixels.y - 8 - 10
++    __test_touch_down(1, sx, sy)
++    __test_sleep_ms(60)
++    __test_touch_up(1, sx, sy)
++    __test_sleep_ms(150)
++    __test_pump_frames(5)
++    if (city_planner.build_type != BUILDING_NONE) {
++        return t598_fail('stop_button_kept_tool:' + city_planner.build_type)
++    }
++    __log_marker('t598_stop_building_button')
++    __t598_done.stop = true
++
+     if (!t598_show_records()) {
+         return t598_fail('records_not_shown')
+     }
+@@ -84,5 +103,5 @@ function check_valid() {
+     if (__t598_failed) {
+         return false
+     }
+-    return __t598_done.drop && __t598_done.back && __t598_done.hint
++    return __t598_done.drop && __t598_done.back && __t598_done.hint && __t598_done.stop
+ }
+-- 
+2.43.0
+

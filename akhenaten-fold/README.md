@@ -34,7 +34,7 @@ an arm64 APK signed with the games key.
 4. **Press and hold to see what something is.** Holding a finger still shows the tooltip above it, and lifting it then
    presses nothing. A hold on the map no longer counts as a tap.
 5. **Touch toolbar.** Pause or Resume and Overlay (the Space key) sit in the bottom-left corner of the city, and
-   Rotate (the R key) joins them while you place a building. Game speed and map rotation were already on screen.
+   Stop building and Rotate (the R key) join them while you place a building. Game speed and map rotation were already on screen.
 6. **Nothing an Android game shouldn't do.** Nothing in the app can start another program, run a shell command or
    call `system`: the installer unpacker, the script language's process functions, its JIT linker step, two
    developer tools, Dear ImGui's link opener and SDL_mixer's music command are switched off on Android. The game
@@ -42,9 +42,10 @@ an arm64 APK signed with the games key.
    the native libraries it ships and any such imports left.
 7. **Drawing roads with a finger.** With Road, Wall, Canal, House plot or Clear land picked, one finger draws the
    line and lifting it builds; a tap builds one tile; two fingers pan the map and build nothing. The map scrolls
-   only when the finger is within 48 px of the screen edge. Tapping the lit House, Road or Clear land button again
-   drops the tool, as do the cancel button at the top right and the Back gesture. Drawing works the same after a
-   pan or pinch, a finger put down stops the map gliding, and the road starts where the finger landed.
+   only when the finger is within 48 px of the screen edge. Drawing works the same after a pan or pinch, a finger
+   put down stops the map gliding, and the road starts where the finger landed. To put a picked building down, tap
+   Stop building in the touch toolbar or the lit build button again (any of the twelve); the cancel button at the
+   top right and the Back gesture also work.
 8. **Save on leaving.** When monthly autosave is on and Ironwill is off, the city is saved to
    `autosave_background` as the app leaves the screen, since Android can close a game in the background.
 9. **Right-click on touch.** A quick two-finger tap right-clicks: it closes screens that ask for a right-click, and
@@ -77,6 +78,7 @@ The app is called **Akhenaten Fold** (`com.umasankar.akhenaten`), so it installs
   button drops it.
 - After leaving the app mid-game, Load game lists `autosave_background`.
 - A two-finger tap closes the Victory screen and drops a picked build tool.
+- Stop building, or tapping the lit build button again, puts the tool down so taps open building details.
 
 ## Moving to a newer Akhenaten
 
